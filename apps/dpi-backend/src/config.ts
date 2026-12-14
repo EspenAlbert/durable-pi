@@ -5,6 +5,8 @@ import { existsSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join, resolve } from "node:path";
 
+export type BackendProvider = "openrouter" | "fireworks" | "faux";
+
 export interface BackendConfig {
   name: string;
   host: string;
@@ -13,11 +15,17 @@ export interface BackendConfig {
   envFile: string;
   dataDir: string;
   startDirs: string[];
-  provider: "openrouter" | "faux";
+  provider: BackendProvider;
   token: string;
 }
 
 const expand = (p: string) => (p === "~" ? homedir() : p.startsWith("~/") ? join(homedir(), p.slice(2)) : p);
+
+function readProvider(value: string | undefined): BackendProvider {
+  if (!value || value === "openrouter") return "openrouter";
+  if (value === "fireworks" || value === "faux") return value;
+  throw Error(`DPI_PROVIDER must be openrouter, fireworks, or faux (got ${value})`);
+}
 
 export function loadConfig(argv = process.argv.slice(2), env = process.env): BackendConfig {
   const flag = (key: string, fallback: string) => {
@@ -41,7 +49,7 @@ export function loadConfig(argv = process.argv.slice(2), env = process.env): Bac
       .split(":")
       .filter(Boolean)
       .map((p) => resolve(expand(p))),
-    provider: (env.DPI_PROVIDER ?? "openrouter") === "faux" ? "faux" : "openrouter",
+    provider: readProvider(env.DPI_PROVIDER),
     token: env.DPI_TOKEN ?? "",
   };
   if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535)

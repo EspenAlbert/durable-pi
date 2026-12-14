@@ -38,8 +38,10 @@ import { homedir, hostname, platform } from "node:os";
 import { randomUUID } from "node:crypto";
 import { BACKGROUND_CONTEXT as ctx, withAbortSignal } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
+import { fireworksProvider } from "@earendil-works/pi-ai/providers/fireworks";
 import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
-import { curatedModels, defaultModelId } from "./model-catalog.js";
+import type { BackendProvider } from "./config.js";
+import { curatedModels, defaultModelId, fireworksDefaultModelId, fireworksModels } from "./model-catalog.js";
 import { fauxModels, installFaux } from "./faux.js";
 import {
   Harness,
@@ -86,11 +88,21 @@ export type SessionRow = {
   provider: string;
 };
 
+type RemoteProvider = Exclude<BackendProvider, "faux">;
+
+type ListedModel = { id: string; name: string; tier: string; icon: string };
+
+function remoteSpec(provider: RemoteProvider): { name: string; models: readonly ListedModel[]; defaultModelId: string } {
+  if (provider === "fireworks")
+    return { name: "Fireworks", models: fireworksModels, defaultModelId: fireworksDefaultModelId };
+  return { name: "OpenRouter", models: curatedModels, defaultModelId };
+}
+
 export interface StoreOptions {
   dataDir: string;
   startDirs: string[];
   name: string;
-  provider: "openrouter" | "faux";
+  provider: BackendProvider;
 }
 
 /** Agent documents a client may read or stream, by kind. */
@@ -178,16 +190,7 @@ export class Store {
 
   private constructor(readonly options: StoreOptions) {
     if (options.provider === "faux") installFaux(this.models);
-    else {
-      const provider = openrouterProvider();
-      const catalog = provider.getModels();
-      for (const model of curatedModels)
-        if (!catalog.some((m) => m.id === model.id)) throw Error(`OpenRouter catalog missing ${model.id}`);
-      this.models.setProvider({
-        ...provider,
-        getModels: () => catalog.filter((m) => curatedModels.some((c) => c.id === m.id)),
-      });
-    }
+    else this.installRemote(options.provider);
     mkdirSync(options.dataDir, { recursive: true, mode: 0o700 });
     this.unlockCatalog = lockFile(`${this.catalogPath}.lock`);
     this.catalog = new DatabaseSync(this.catalogPath);
@@ -263,8 +266,24 @@ export class Store {
     };
   }
 
+  private installRemote(provider: RemoteProvider) {
+    const spec = remoteSpec(provider);
+    const remote = provider === "fireworks" ? fireworksProvider() : openrouterProvider();
+    const catalog = [...remote.getModels()];
+    for (const model of spec.models) {
+      if (catalog.some((m) => m.id === model.id)) continue;
+      const template = catalog.find((m) => m.api === "openai-completions");
+      if (provider !== "fireworks" || !template) throw Error(`${spec.name} catalog missing ${model.id}`);
+      catalog.push({ ...template, id: model.id, name: model.name });
+    }
+    this.models.setProvider({
+      ...remote,
+      getModels: () => catalog.filter((m) => spec.models.some((c) => c.id === m.id)),
+    });
+  }
+
   private defaultModel() {
-    return this.options.provider === "faux" ? fauxModels[0].id : defaultModelId;
+    return this.options.provider === "faux" ? fauxModels[0].id : remoteSpec(this.options.provider).defaultModelId;
   }
 
   private async loadModels(): Promise<ModelInfo[]> {
@@ -279,14 +298,16 @@ export class Store {
         reasoning: false,
         cost: { input: 0, output: 0 },
       }));
-    const available = await this.models.getAvailable("openrouter", { signal: AbortSignal.timeout(10000) });
-    return curatedModels.flatMap((c) => {
+    const provider = this.options.provider;
+    const spec = remoteSpec(provider);
+    const available = await this.models.getAvailable(provider, { signal: AbortSignal.timeout(10000) });
+    return spec.models.flatMap((c) => {
       const m = available.find((m) => m.id === c.id);
       return m
         ? [
             {
               id: m.id,
-              provider: "openrouter",
+              provider,
               name: c.name,
               tier: c.tier,
               icon: c.icon,
@@ -304,10 +325,12 @@ export class Store {
       const id = fauxModels.some((m) => m.id === model?.modelId) ? model!.modelId : fauxModels[0].id;
       return { provider: "faux", modelId: id };
     }
-    const exact = model?.provider === "openrouter" ? model.modelId : `${model?.provider}/${model?.modelId}`;
+    const provider = this.options.provider;
+    const spec = remoteSpec(provider);
+    const exact = model?.provider === provider ? model.modelId : `${model?.provider}/${model?.modelId}`;
     return {
-      provider: "openrouter",
-      modelId: curatedModels.some((m) => m.id === exact) ? exact : defaultModelId,
+      provider,
+      modelId: spec.models.some((m) => m.id === exact) ? exact : spec.defaultModelId,
     };
   }
 
@@ -318,8 +341,8 @@ export class Store {
     const known =
       this.options.provider === "faux"
         ? m.provider === "faux" && fauxModels.some((f) => f.id === m.modelId)
-        : m.provider === "openrouter" &&
-          curatedModels.some((c) => c.id === m.modelId) &&
+        : m.provider === this.options.provider &&
+          remoteSpec(this.options.provider).models.some((c) => c.id === m.modelId) &&
           !!this.models.getModel(m.provider, m.modelId);
     if (!known) throw invalid(`Unknown model ${m.provider}/${m.modelId}. Choose one from GET /v1/device models`);
     return { provider: m.provider, modelId: m.modelId };

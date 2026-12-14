@@ -1,0 +1,39 @@
+{
+  "permissions": {
+    "allow": [
+      "Shell(*)",
+      "Read(**)",
+      "Write(**)",
+      "WebFetch(*)",
+      "WebSearch(*)",
+      "Mcp(*:*)"
+    ],
+    "deny": [
+      "Shell(aws)",
+      "Shell(az)",
+      "Shell(gcloud)",
+      "Shell(oci)",
+      "Shell(terraform:apply*)",
+      "Shell(terraform:destroy*)",
+      "Shell(pulumi:up*)",
+      "Shell(pulumi:destroy*)",
+      "Shell(kubectl:apply*)",
+      "Shell(kubectl:delete*)",
+      "Shell(kubectl:edit*)",
+      "Shell(kubectl:patch*)",
+      "Shell(helm:install*)",
+      "Shell(helm:upgrade*)",
+      "Shell(helm:delete*)",
+      "Shell(brew:install*)",
+      "Shell(brew:upgrade*)",
+      "Shell(apt:install*)",
+      "Shell(apt-get:install*)",
+      "Shell(yum:install*)",
+      "Shell(dnf:install*)",
+      "Shell(snap:install*)",
+      "Shell(cargo:install*)",
+      "Shell(go:install*)",
+      "Shell(pip:install*)"
+    ]
+  }
+}

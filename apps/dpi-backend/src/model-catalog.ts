@@ -178,3 +178,38 @@ export const curatedModels = [
   },
 ] as const;
 export const defaultModelId = "anthropic/claude-sonnet-5.5";
+
+/** Chat models from @earendil-works/pi-ai's Fireworks catalog (pi-ai 1.0.3). */
+export const fireworksModels = [
+  {
+    id: "accounts/fireworks/models/kimi-k3",
+    name: "Kimi K3",
+    tier: "A",
+    icon: "kimi.png",
+  },
+  {
+    id: "accounts/fireworks/models/glm-5p3",
+    name: "GLM 5.3",
+    tier: "A",
+    icon: "zai.png",
+  },
+  {
+    id: "accounts/fireworks/models/qwen3p8-max",
+    name: "Qwen3.8 Max",
+    tier: "A",
+    icon: "qwen.png",
+  },
+  {
+    id: "accounts/fireworks/models/deepseek-v4p1-flash-1017",
+    name: "DeepSeek V4.1 Flash 1017",
+    tier: "A",
+    icon: "deepseek.png",
+  },
+  {
+    id: "accounts/fireworks/models/minimax-m3",
+    name: "MiniMax-M3",
+    tier: "B",
+    icon: "minimax.png",
+  },
+] as const;
+export const fireworksDefaultModelId = "accounts/fireworks/models/deepseek-v4p1-flash-1017";
