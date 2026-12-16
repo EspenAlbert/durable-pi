@@ -86,7 +86,7 @@ export class Ops extends EventEmitter {
             // Tool calls run in the order the agent writes them, so its timeline reads in order.
             toolExecution: "sequential",
           },
-          onReport: (e) => console.error("[durable]", e),
+          onReport: (report) => console.error("[durable]", report.error),
         },
         ctx,
       );
@@ -225,7 +225,14 @@ Your worktree ${incident.worktree} is checkout-api on branch ${incident.branch},
 
   async snapshot(cid: number) {
     const conversation = await this.conversation(cid);
-    const view = await conversation.viewState(ctx);
+    // The conversation view carries the built-in documents the UI reads: pi.agent, pi.live, pi.inbox, pi.usage.
+    // Its window is generous: the demo shows the whole transcript, as the old view did.
+    const view = await this.harness.observeConversation(
+      cid as ConversationId,
+      { advance: () => {}, end: () => {} },
+      ctx,
+      { min: 500, max: 2000 },
+    );
     try {
       const [incidents, agent, deploys] = await Promise.all([
         this.incidents(),
@@ -241,7 +248,7 @@ Your worktree ${incident.worktree} is checkout-api on branch ${incident.branch},
         serverTime: Date.now(),
       };
     } finally {
-      view.dispose();
+      view.detach();
     }
   }
 

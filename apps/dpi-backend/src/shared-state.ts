@@ -9,17 +9,20 @@ import {
   type StateChange,
 } from "../../dpi-sdk/src/app-state.js";
 
+// The shared state is small and read whole, so every change is stored as a full base instead of a delta.
 const Data = defineDoc<AppState>({
   kind: "app.shared-state",
   version: 1,
   scope: "session",
   initial: () => ({}),
+  checkpointWhen: () => true,
 });
 const Meta = defineDoc<{ initialized: boolean; revision: number }>({
   kind: "app.shared-state-meta",
   version: 1,
   scope: "session",
   initial: () => ({ initialized: false, revision: 0 }),
+  checkpointWhen: () => true,
 });
 const Receipts = defineDocFamily<{ applied: boolean; result: string }, null>({
   kind: "app.shared-state-receipt",
@@ -27,6 +30,7 @@ const Receipts = defineDocFamily<{ applied: boolean; result: string }, null>({
   scope: "session",
   family: true,
   initial: () => ({ applied: false, result: "" }),
+  checkpointWhen: () => true,
 });
 
 export class SharedState {

@@ -179,7 +179,7 @@ export const curatedModels = [
 ] as const;
 export const defaultModelId = "anthropic/claude-sonnet-5.5";
 
-/** Chat models from @earendil-works/pi-ai's Fireworks catalog (pi-ai 1.0.3). */
+/** Chat models from @earendil-works/pi-ai's Fireworks catalog (pi-ai 1.10.0). */
 export const fireworksModels = [
   {
     id: "accounts/fireworks/models/kimi-k3",
