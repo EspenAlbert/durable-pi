@@ -1,8 +1,14 @@
 // The signals spike (goal 02, task t21-05): a durable WIPS workflow in a pi-durable fork.
 // Every claim the spike makes is checked here, against a real backend and a stub WIPS.
+// The t21-18 tests at the bottom add the materialize and collect phases on a git workspace.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import {
   createServer,
   type IncomingMessage,
@@ -12,6 +18,8 @@ import {
 import { DpiClient } from "../../dpi-sdk/src/client.js";
 import type { WireEntry } from "../../dpi-sdk/src/api.js";
 import type { TurnPlan, TurnReport } from "../src/wips/workflow.js";
+import { materializeTurn } from "../src/wips/workspace.js";
+import { blockedBash } from "../src/wips/turn-hooks.js";
 import {
   bootServer,
   delay,
@@ -20,6 +28,8 @@ import {
   tempStore,
   until,
 } from "./helpers.js";
+
+const shell = promisify(execFile);
 
 // ---------------------------------------------------------------- the stub WIPS
 
@@ -145,9 +155,9 @@ async function where(
 const parkedInAwaitWake = (w: Where) =>
   w.status === "sleeping" && w.next === "plan";
 
-/** The workflow waits in `agent`: parked on the settlement, the next phase is `report`. */
+/** The workflow waits in `agent`: parked on the settlement, the next phase is `collect`. */
 const parkedInAgent = (w: Where) =>
-  w.status === "sleeping" && w.next === "report";
+  w.status === "sleeping" && w.next === "collect";
 
 /** The workflow is in `report`: running, the next phase is `report`. */
 const runningInReport = (w: Where) =>
@@ -157,9 +167,19 @@ const runningInReport = (w: Where) =>
 async function userTexts(main: {
   entries: (o: { scope?: "active" | "all" }) => Promise<{ items: WireEntry[] }>;
 }) {
+  return textsOfKind(main, "pi.user");
+}
+
+/** The entries of one kind, as their text. */
+async function textsOfKind(
+  main: {
+    entries: (o: { scope?: "active" | "all" }) => Promise<{ items: WireEntry[] }>;
+  },
+  kind: string,
+) {
   const page = await main.entries({ scope: "all" });
   return page.items
-    .filter((e) => e.kind === "pi.user")
+    .filter((e) => e.kind === kind)
     .map((e) =>
       (e.model ?? [])
         .map((m) => {
@@ -638,6 +658,313 @@ test("aborting the workflow runs its abort handler and leaves the conversation i
     );
     const agents = await main.get();
     assert.equal(agents.busy, false, "the conversation is idle");
+  } finally {
+    await wips.stop();
+    await server.stop();
+    await t.cleanup();
+  }
+});
+
+// ---------------------------------------------------------------- t21-18: materialize and collect
+
+const PREK_DEFAULT =
+  "/Users/espen.albert/.local/share/mise/installs/pipx-prek/0.6.1/bin/prek";
+
+/** prek is not on PATH in every shell; the tests point PREK_BIN at the mise install when it exists. */
+const prekAvailable = existsSync(process.env.PREK_BIN ?? PREK_DEFAULT);
+if (prekAvailable && !process.env.PREK_BIN)
+  process.env.PREK_BIN = PREK_DEFAULT;
+
+/** A workflow-owned pre-commit config whose one hook always passes (goal 04, t21-17's shape). */
+const PRE_COMMIT_CONFIG = `repos:
+  - repo: local
+    hooks:
+      - id: trivial
+        name: trivial
+        entry: "true"
+        language: system
+`;
+
+/** A minimal git workspace: a first commit, `out/` gitignored, a trivial prek config. */
+async function gitWorkspace(root: string) {
+  const dir = join(root, "workspace");
+  await mkdir(dir, { recursive: true });
+  const g = async (...args: string[]) => shell("git", ["-C", dir, ...args]);
+  await shell("git", ["init", "-b", "main", dir]);
+  await g("config", "user.email", "test@example.com");
+  await g("config", "user.name", "Test");
+  await writeFile(join(dir, ".gitignore"), "out/\n");
+  await writeFile(join(dir, ".pre-commit-config.yaml"), PRE_COMMIT_CONFIG);
+  await g("add", "-A");
+  await g("commit", "-m", "first");
+  return dir;
+}
+
+const gitSubjects = async (dir: string) =>
+  (await shell("git", ["-C", dir, "log", "--format=%s"])).stdout.trim().split("\n");
+
+const gitHeadSha = async (dir: string) =>
+  (await shell("git", ["-C", dir, "rev-parse", "HEAD"])).stdout.trim();
+
+const QUESTION = `---
+key: 3f9a1c2b7d10
+line: 4
+---
+
+What is the default port of dpi-backend?
+
+<reply_here>
+</reply_here>
+`;
+
+test("materialize writes the plan's files and commits the inbound once", async () => {
+  const root = await mkdtemp(join(tmpdir(), "dpi-ws-"));
+  try {
+    const dir = await gitWorkspace(root);
+    const files = [{ path: "questions/3f9a1c2b7d10.md", content: QUESTION }];
+    const first = await materializeTurn(dir, 1, files);
+    assert.equal(first.git, true);
+    assert.equal(first.committed, true, "a dirty tree is committed");
+    assert.ok(first.inbound, "the inbound sha is recorded");
+    assert.equal(await gitHeadSha(dir), first.inbound);
+    assert.ok(
+      (await readFile(join(dir, "turns/1/in/questions/3f9a1c2b7d10.md"), "utf8")).includes("reply_here"),
+      "the file landed under turns/1/in/",
+    );
+    assert.deepEqual(await gitSubjects(dir), ["turn 1: inbound", "first"]);
+
+    // A rerun after a crash finds the tree clean: no second inbound commit, the same inbound sha.
+    const second = await materializeTurn(dir, 1, files);
+    assert.equal(second.committed, false);
+    assert.equal(second.inbound, first.inbound, "the inbound sha is stable");
+    assert.deepEqual(await gitSubjects(dir), ["turn 1: inbound", "first"]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("materialize rejects plan paths that leave the turn directory", async () => {
+  const root = await mkdtemp(join(tmpdir(), "dpi-ws-"));
+  try {
+    const dir = await gitWorkspace(root);
+    await assert.rejects(
+      () => materializeTurn(dir, 1, [{ path: "../escaped.md", content: "x" }]),
+      /must not escape/,
+    );
+    await assert.rejects(
+      () => materializeTurn(dir, 1, [{ path: "/etc/escaped.md", content: "x" }]),
+      /must be relative/,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("the bash guard blocks hook-skipping commits, pushes and gh writes", () => {
+  assert.ok(blockedBash("git push origin main"), "push is blocked");
+  assert.ok(blockedBash("git add -A && git commit --no-verify -m x"), "no-verify is blocked");
+  assert.ok(blockedBash("git commit -n -m x"), "the short flag is blocked too");
+  assert.ok(blockedBash("gh pr merge 12 --squash"));
+  assert.ok(blockedBash("gh issue comment 3 --body x"));
+  assert.ok(blockedBash("gh release create v1"));
+  assert.ok(blockedBash("gh api repos/x/y -f title=t"));
+  assert.ok(blockedBash("gh api repos/x/y --method POST"));
+  assert.equal(blockedBash("git add -A && git commit -m 'turn 1: replies'"), undefined, "a plain commit runs");
+  assert.equal(blockedBash("git status"), undefined);
+  assert.equal(blockedBash("gh pr view 12"), undefined);
+  assert.equal(blockedBash("gh api repos/x/y"), undefined, "a read-only gh api runs");
+  assert.equal(blockedBash("echo hi"), undefined);
+});
+
+test("collect re-runs the hooks and reports the events of a committed turn", { skip: prekAvailable ? false : "prek not found" }, async () => {
+  const t = await tempStore();
+  const token = newToken();
+  const server = await bootServer({
+    home: join(t.root, "home"),
+    startDirs: t.work,
+    token,
+  });
+  const wips = new StubWips();
+  const wipsUrl = await wips.start();
+  try {
+    const workspace = await gitWorkspace(t.root);
+    const client = new DpiClient(server.base, token);
+    const session = await client.createSession({
+      name: "WIPS events",
+      cwd: workspace,
+      model: faux,
+    });
+    const main = client.agent(session.id, "main");
+    const { taskId } = await main.startWipsJob({ wipsUrl, session: "wip-events" });
+    await until(
+      async () => parkedInAwaitWake(await where(client, session.id, taskId)),
+      5000,
+      "await_wake",
+    );
+
+    // The agent writes the events file, edits a turn file and commits; the trivial prek hook passes.
+    const events = {
+      turn: 1,
+      events: [{ type: "question_reply", key: "3f9a1c2b7d10", text: "4780" }],
+    };
+    wips.plans.set(1, {
+      action: "turn",
+      prompt: `!mkdir -p out/events && printf '${JSON.stringify(events)}' > out/events/turn-1.json && echo more >> turns/1/in/questions/a.md && git add -A && git commit -m "turn 1: replies"`,
+      files: [{ path: "questions/a.md", content: QUESTION }],
+    });
+    await client.session(session.id).signal(taskId, {
+      kind: "wips.wake",
+      key: "turn-1",
+      value: { reason: "t21-18", eventRefs: [] },
+    });
+    await until(
+      async () => wips.reportOf(1) !== undefined,
+      30000,
+      "the turn 1 report",
+    );
+    const report = wips.reportOf(1)!;
+    assert.equal(report.status, "answered");
+    assert.deepEqual(
+      report.events,
+      events,
+      "the events file reached the report unparsed",
+    );
+    assert.equal(report.hooks?.ok, true, "prek ran clean from the inbound to HEAD");
+    assert.equal(report.commit, await gitHeadSha(workspace), "the report names the new HEAD");
+    assert.ok(report.inbound, "the report names the inbound commit");
+    assert.notEqual(report.inbound, report.commit, "the agent's commit is the inbound's child");
+    const subjects = await gitSubjects(workspace);
+    assert.ok(subjects.includes("turn 1: inbound"), "materialize committed");
+    assert.equal(subjects[0], "turn 1: replies", "the agent committed");
+  } finally {
+    await wips.stop();
+    await server.stop();
+    await t.cleanup();
+  }
+});
+
+test("an agent that does not commit is nudged twice and reports uncommitted", async () => {
+  const t = await tempStore();
+  const token = newToken();
+  const server = await bootServer({
+    home: join(t.root, "home"),
+    startDirs: t.work,
+    token,
+  });
+  const wips = new StubWips();
+  const wipsUrl = await wips.start();
+  try {
+    const workspace = await gitWorkspace(t.root);
+    const client = new DpiClient(server.base, token);
+    const session = await client.createSession({
+      name: "WIPS no-commit",
+      cwd: workspace,
+      model: faux,
+    });
+    const main = client.agent(session.id, "main");
+    const { taskId } = await main.startWipsJob({ wipsUrl, session: "wip-nocommit" });
+    await until(
+      async () => parkedInAwaitWake(await where(client, session.id, taskId)),
+      5000,
+      "await_wake",
+    );
+
+    // The faux model echoes the continuation and never commits, so the nudge hits its cap.
+    wips.plans.set(1, {
+      action: "turn",
+      prompt: "!echo hi",
+      files: [{ path: "questions/a.md", content: QUESTION }],
+    });
+    await client.session(session.id).signal(taskId, {
+      kind: "wips.wake",
+      key: "turn-1",
+      value: { reason: "t21-18", eventRefs: [] },
+    });
+    await until(
+      async () => wips.reportOf(1) !== undefined,
+      30000,
+      "the turn 1 report",
+    );
+    const report = wips.reportOf(1)!;
+    assert.equal(report.status, "uncommitted", "the uncommitted turn is reported");
+    assert.equal(report.hooks, undefined, "prek is skipped for an uncommitted turn");
+    assert.equal(report.events, null, "no events were collected");
+    assert.equal(report.inbound, report.commit, "HEAD is still the inbound commit");
+    assert.equal(
+      (await userTexts(main)).filter((x) => x === "Commit the workspace to finish turn 1").length,
+      2,
+      "the nudge fired exactly twice",
+    );
+  } finally {
+    await wips.stop();
+    await server.stop();
+    await t.cleanup();
+  }
+});
+
+test("the turn guard blocks git push and git commit --no-verify in the agent's bash", async () => {
+  const t = await tempStore();
+  const token = newToken();
+  const server = await bootServer({
+    home: join(t.root, "home"),
+    startDirs: t.work,
+    token,
+  });
+  const wips = new StubWips();
+  const wipsUrl = await wips.start();
+  try {
+    const workspace = await gitWorkspace(t.root);
+    const client = new DpiClient(server.base, token);
+    const session = await client.createSession({
+      name: "WIPS guard",
+      cwd: workspace,
+      model: faux,
+    });
+    const main = client.agent(session.id, "main");
+    const { taskId } = await main.startWipsJob({ wipsUrl, session: "wip-guard" });
+    await until(
+      async () => parkedInAwaitWake(await where(client, session.id, taskId)),
+      5000,
+      "await_wake",
+    );
+
+    const wake = (turn: number) =>
+      client.session(session.id).signal(taskId, {
+        kind: "wips.wake",
+        key: `turn-${turn}`,
+        value: { reason: "t21-18", eventRefs: [] },
+      });
+
+    wips.plans.set(1, { action: "turn", prompt: "!git push origin main", files: [] });
+    await wake(1);
+    await until(
+      async () => wips.reportOf(1) !== undefined,
+      30000,
+      "the turn 1 report",
+    );
+    assert.match(wips.reportOf(1)!.answer ?? "", /blocked/, "the push was blocked");
+
+    wips.plans.set(2, {
+      action: "turn",
+      prompt: '!git add -A && git commit --no-verify -m "turn 2: evil"',
+      files: [],
+    });
+    await wake(2);
+    await until(
+      async () => wips.reportOf(2) !== undefined,
+      30000,
+      "the turn 2 report",
+    );
+    assert.match(
+      wips.reportOf(2)!.answer ?? "",
+      /blocked/,
+      "the hook-skipping commit was blocked",
+    );
+    assert.deepEqual(
+      await gitSubjects(workspace),
+      ["first"],
+      "nothing was pushed or committed behind the hooks",
+    );
   } finally {
     await wips.stop();
     await server.stop();

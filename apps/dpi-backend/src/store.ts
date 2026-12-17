@@ -74,6 +74,7 @@ import {
   type SubmissionId,
   type ModelRef,
   type ToolRegistration,
+  type Extension,
 } from "@earendil-works/pi-durable";
 import { CodingTools } from "@earendil-works/pi-durable/tools";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
@@ -99,6 +100,7 @@ import {
   type Addons,
 } from "./addons.js";
 import { AgentWorkflow, createWipsExtension } from "./wips/workflow.js";
+import { createWipsTurnExtension } from "./wips/turn-hooks.js";
 import { SIGNAL_KINDS, signalToken } from "./wips/signals.js";
 import { JOB_RUNS_DOC } from "../../dpi-sdk/src/jobs.js";
 
@@ -195,6 +197,8 @@ type Opened = {
   unsubscribe: () => void;
   jobs: Jobs;
   addons: Addons;
+  /** The `wips-turn` hooks, built for this session's cwd; `startWipsJob` selects them. */
+  wipsTurn: Extension;
 };
 type Resolved = { row: SessionRow; h: Harness; c: Conversation };
 
@@ -712,6 +716,10 @@ export class Store {
       for (const extension of addons.list) registry.install(extension);
       // The WIPS workflow task. It is resolved by name for every task, so a session can run it.
       registry.install(createWipsExtension());
+      // The WIPS turn hooks, closed over this session's cwd. Installed, not selected: a start of the
+      // WIPS job selects them on the job's conversation.
+      const wipsTurn = createWipsTurnExtension(row.cwd);
+      registry.install(wipsTurn);
       const harness = await Harness.open(
         await openNodeSqliteStorage(row.dbPath),
         {
@@ -769,6 +777,7 @@ export class Store {
         unsubscribe: () => commits.detach(),
         jobs,
         addons,
+        wipsTurn,
       });
       this.errors.delete(row.id);
       if (create) harness.resume();
@@ -1282,12 +1291,22 @@ export class Store {
     const session = typeof body.session === "string" ? body.session : "";
     if (!session) throw invalid("session is required");
     const h = this.harness(row);
+    // The turn hooks run in the conversation that works the turn. Selecting is idempotent: a second job
+    // in the same conversation keeps one copy. Like setExtension, the whole selection is set, since an
+    // { add | remove } edit would replace the host default instead of extending it.
+    const wipsTurn = this.opened.get(row.id)!.wipsTurn;
+    const selected = (await c.agent(ctx)).extensions;
+    if (!selected.some((e) => e.name === wipsTurn.name))
+      await c.configure({ extensions: [...selected, wipsTurn] }, ctx);
+    // The workspace is this session's cwd; WIPS never sends a path.
     const taskId = await h.commit(
       (tx) =>
         tx.createTask(
           AgentWorkflow,
-          { wipsUrl, session },
-          { ownership: { kind: "conversation" }, conversationId: c.id },
+          { wipsUrl, session, workspaceDir: row.cwd },
+          // Background: an agent abort (Esc, WIPS `suspend?now=true`) stops the turn's run, not the workflow.
+          // The run's settlement then ends the turn as unanswered. Terminate aborts the task itself.
+          { ownership: { kind: "conversation" }, conversationId: c.id, background: true },
         ),
       ctx,
     );
