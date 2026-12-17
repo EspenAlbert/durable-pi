@@ -19,6 +19,7 @@ import {
   type Extension,
 } from "@earendil-works/pi-durable";
 import { messageText } from "../../../dpi-sdk/src/transcript.js";
+import { WipsClient, type TurnReport } from "./contract.js";
 import { Wake } from "./signals.js";
 import {
   isGitRepo,
@@ -28,68 +29,6 @@ import {
   runPrek,
   type HookRun,
 } from "./workspace.js";
-
-/** The plan WIPS returns for a turn. */
-export type TurnPlan = {
-  action: "turn" | "skip" | "stop";
-  prompt: string;
-  /** Files to write under `turns/{N}/in/`, path relative to that directory. */
-  files: { path: string; content: string }[];
-};
-
-/** The outcome the workflow sends back after a turn. */
-export type TurnReport = {
-  turn: number;
-  status: "answered" | "unanswered" | "uncommitted" | "skipped" | "stopped" | "aborted";
-  answer?: string;
-  /** The transcript entry that answered the turn, so WIPS can link the turn to the conversation. */
-  answerEntry?: number;
-  summary: string;
-  /** The `out/events/turn-{N}.json` the workspace hooks wrote, passed through unparsed; null when absent. */
-  events?: unknown;
-  /** The `prek run --from-ref <inbound> --to-ref HEAD` result, skipped outside a git workspace. */
-  hooks?: HookRun;
-  /** The workspace HEAD sha at collect time. */
-  commit?: string;
-  /** The inbound commit `materialize` recorded, the base of the turn's diff. */
-  inbound?: string;
-};
-
-/** The WIPS routes the workflow calls: a turn plan in, a report out. */
-export class WipsClient {
-  constructor(
-    readonly base: string,
-    readonly session: string,
-  ) {}
-
-  private url(path: string) {
-    // WIPS session ids contain `:` and may contain other URL-hostile characters.
-    return `${this.base.replace(/\/+$/, "")}/sessions/${encodeURIComponent(this.session)}${path}`;
-  }
-
-  /** The plan for a turn: what to do, the prompt to run, and the files to write. */
-  async plan(turn: number): Promise<TurnPlan> {
-    const response = await fetch(this.url(`/turns/${turn}`));
-    if (!response.ok)
-      throw Error(
-        `WIPS turn plan ${turn}: ${response.status} ${await response.text()}`,
-      );
-    return (await response.json()) as TurnPlan;
-  }
-
-  /** The outcome of a turn. */
-  async report(turn: number, report: TurnReport): Promise<void> {
-    const response = await fetch(this.url(`/turns/${turn}/report`), {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(report),
-    });
-    if (!response.ok)
-      throw Error(
-        `WIPS report ${turn}: ${response.status} ${await response.text()}`,
-      );
-  }
-}
 
 /** What the workflow needs to reach its WIPS session and its workspace. */
 export type WorkflowInput = {
@@ -335,7 +274,8 @@ export const AgentWorkflow = defineTask<
           answer: collected.answer,
           answerEntry: collected.answerEntry,
           summary: collected.summary,
-          events: collected.events,
+          // Node passes out/events/turn-N.json through unparsed; WIPS validates it.
+          events: collected.events as TurnReport["events"],
           hooks: collected.hooks,
           commit: collected.commit,
           inbound,

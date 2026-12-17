@@ -17,7 +17,7 @@ import {
 } from "node:http";
 import { DpiClient } from "../../dpi-sdk/src/client.js";
 import type { WireEntry } from "../../dpi-sdk/src/api.js";
-import type { TurnPlan, TurnReport } from "../src/wips/workflow.js";
+import type { TurnPlan, TurnReport } from "../src/wips/contract.js";
 import { materializeTurn } from "../src/wips/workspace.js";
 import { blockedBash } from "../src/wips/turn-hooks.js";
 import {
@@ -35,7 +35,8 @@ const shell = promisify(execFile);
 
 /** A WIPS that serves one turn plan per turn and records the reports it gets. */
 class StubWips {
-  readonly plans = new Map<number, TurnPlan>();
+  /** The plans by turn; the stub adds `turn` when it serves one. */
+  readonly plans = new Map<number, Omit<TurnPlan, "turn">>();
   readonly reports: TurnReport[] = [];
   /** The turns whose plan was asked for, in order. */
   readonly asked: number[] = [];
@@ -76,7 +77,7 @@ class StubWips {
       this.reports.push(JSON.parse(body) as TurnReport);
       while (this.hold) await delay(50);
       res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify({ ok: true }));
+      res.end(JSON.stringify({ status: "accepted", turn }));
       return;
     }
     this.asked.push(turn);
@@ -86,7 +87,7 @@ class StubWips {
       files: [],
     };
     res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify(plan));
+    res.end(JSON.stringify({ turn, ...plan }));
   }
 
   /** The report of a turn, when it arrived. */
