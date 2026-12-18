@@ -1,5 +1,5 @@
 // Process helpers for the network ops CLI: local commands, remote shell scripts over ssh
-// (scripts and secrets travel on stdin, never argv), rsync and the exe.dev control plane.
+// (scripts and secrets travel on stdin, never argv) and rsync.
 import { spawn } from "node:child_process";
 import type { NetDevice } from "./config.js";
 
@@ -98,17 +98,6 @@ export function rsync(device: NetDevice, sources: string[], dest: string, cwd: s
     ],
     { cwd, timeoutMs: 600_000 },
   );
-}
-
-/** The exe.dev control plane (`ssh exe.dev <verb> --json`). */
-export async function exeDev<T = unknown>(args: string[], timeoutMs = 60_000): Promise<T> {
-  const result = await run("ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "exe.dev", ...args, "--json"], { timeoutMs });
-  const text = result.stdout.trim();
-  try {
-    return (text ? JSON.parse(text) : {}) as T;
-  } catch {
-    return { raw: text } as T;
-  }
 }
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

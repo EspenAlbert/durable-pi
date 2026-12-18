@@ -6,8 +6,8 @@ A pi-like terminal client for one Durable Agent Network device. It talks straigh
 just tui attach mac-mini                   # pick a session on mac-mini (or create one in any directory)
 just tui attach mac-mini:triage            # session by name or id; its root agent
 just tui attach mac-mini:triage:alt-path   # a specific agent (id, "main" or name)
-just tui new vm-1 review                   # in the device's first start dir; --cwd takes a path on the device
-cd apps/dpi-tui && npm start -- --url https://my-vm.exe.xyz --token $DPI_TOKEN --save my-vm
+just tui new mac-mini review               # in the device's first start dir; --cwd takes a path on the device
+cd apps/dpi-tui && npm start -- --url http://mac-mini.local:4780 --token $DPI_TOKEN --save mac-mini
 ```
 
 Device ids come from `~/.dpi/network.sqlite`, seeded from the repo's `dpi-network.yaml` (created from `dpi-network.example.yaml`). Tokens come from `just net register <id>`. `--url/--token` connects to any backend, and `--save <id>` stores it.

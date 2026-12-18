@@ -90,7 +90,7 @@ To render a transcript from the agent stream in JS, feed frames to `AgentModel` 
 ## Recipes
 
 ```bash
-T=<token>; U=https://my-dpi-vm-1.exe.xyz   # any device URL from dpi-network.yaml
+T=<token>; U=http://mac-mini.local:4780   # any device URL from dpi-network.yaml
 # Send work and wait for the answer, all in one request:
 curl -s -X POST $U/v1/sessions/my-session/agents/main/messages -H "Authorization: Bearer $T" \
   -H 'content-type: application/json' -d '{"content":"Summarize the failing tests","requestId":"ci-4812","waitMs":120000}'

@@ -29,8 +29,6 @@ export interface NetDevice {
   env: Record<string, string>;
   ssh?: string;
   service?: ServiceKind;
-  vm?: string;
-  create?: { cpu?: number; memory?: string; disk?: string };
   tokenEnv?: string;
 }
 
@@ -120,21 +118,8 @@ export function parseNetworkConfig(text: string, file = NETWORK_FILE): NetworkCo
       device.service = d.service;
     }
     if (kind === "ssh") device.ssh = str(d.ssh, `${where}.ssh`);
-    if (kind === "exe-dev") {
-      device.vm = str(d.vm, `${where}.vm`);
-      if (!/^[a-z0-9][a-z0-9-]{1,62}$/.test(device.vm)) throw Error(`${where}.vm is not a valid exe.dev name`);
-      device.ssh = `${device.vm}.exe.xyz`;
-      device.service ??= "systemd";
-      const create = (d.create ?? {}) as Raw;
-      device.create = {
-        ...(create.cpu !== undefined ? { cpu: Number(create.cpu) } : {}),
-        ...(typeof create.memory === "string" ? { memory: create.memory } : {}),
-        ...(typeof create.disk === "string" ? { disk: create.disk } : {}),
-      };
-    }
-    if ((kind === "ssh" || kind === "exe-dev") && !device.service) throw Error(`${where}.service is required for kind ${kind}`);
-    const defaultUrl =
-      kind === "local" ? `http://127.0.0.1:${port}` : kind === "exe-dev" ? `https://${device.vm}.exe.xyz` : undefined;
+    if (kind === "ssh" && !device.service) throw Error(`${where}.service is required for kind ${kind}`);
+    const defaultUrl = kind === "local" ? `http://127.0.0.1:${port}` : undefined;
     const url = d.url ?? defaultUrl;
     device.url = normalizeUrl(str(url, `${where}.url`));
     devices[id] = device;

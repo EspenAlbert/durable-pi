@@ -1,5 +1,5 @@
 # Durable Agent Network devices. Every recipe takes an id from dpi-network.yaml,
-# then runs the driver for that device's kind (local, ssh, exe-dev, url).
+# then runs the driver for that device's kind (local, ssh, url).
 
 set shell := ["zsh", "-cu"]
 set positional-arguments
@@ -52,10 +52,6 @@ rotate DEVICE:
 # Check healthz 200 and tokenless 401
 probe DEVICE:
     {{ net }} probe-unauth "$1"
-
-# Delete an exe-dev VM named in the YAML
-destroy DEVICE *ARGS:
-    {{ net }} destroy "$@"
 
 # Run any single driver step on a device
 step VERB DEVICE *ARGS:

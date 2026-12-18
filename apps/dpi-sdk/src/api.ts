@@ -10,7 +10,7 @@ import type { JobDef } from "./jobs.js";
 
 export const API_VERSION = 1 as const;
 
-export type DeviceKind = "local" | "ssh" | "exe-dev" | "url";
+export type DeviceKind = "local" | "ssh" | "url";
 export type DeviceStatus =
   | "checking"
   | "online"

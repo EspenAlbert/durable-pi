@@ -17,10 +17,9 @@ const HELP = `net <verb> [device] [args]
   ls | status [device]       devices from dpi-network.yaml (+ dpi-tui --save), probed live
   ids                        device ids from dpi-network.yaml, one per line
   up <device>                every step the device's kind supports (idempotent)
-  create | provision | deploy | env | service | expose | register <device>
+  provision | deploy | env | service | register <device>
   restart | down | logs <device> [lines]
   rotate <device>            new token on the device, restart, re-register
-  destroy <device> [--yes]   exe-dev only; only VMs named in dpi-network.yaml
   probe-unauth <device>      /healthz must be 200 and /v1/device without a token 401`;
 
 async function probe(url: string, token: string | null) {

@@ -1,6 +1,6 @@
 # dpi-backend
 
-The Durable Pi **device server**. Run one on every machine that should host durable agents: your laptop, a Mac mini, a Linux box, an exe.dev VM. It owns the harnesses, the SQLite databases, the tools and the filesystem. Clients connect with the device's **URL and bearer token** through the [v1 API](API.md).
+The Durable Pi **device server**. Run one on every machine that should host durable agents: your laptop, a Mac mini, a Linux box. It owns the harnesses, the SQLite databases, the tools and the filesystem. Clients connect with the device's **URL and bearer token** through the [v1 API](API.md).
 
 ```
 client (hub / dpi-tui / curl) ──HTTP + SSE, Bearer──► dpi-backend ──► sessions/<id>/agent.sqlite (pi-durable)
@@ -25,7 +25,7 @@ With the repo's network config, `just net up local && just backend run` does the
 |---|---|---|
 | `DPI_TOKEN` | required, ≥32 chars | bearer token for every `/v1` call |
 | `DPI_DEVICE_NAME` | hostname | name shown to clients |
-| `DPI_PORT` / `DPI_HOST` | `4780` / `127.0.0.1` | listen address. `just net up` writes the YAML `host`, which defaults to `0.0.0.0` for `ssh` and `exe-dev` devices so other machines can reach them |
+| `DPI_PORT` / `DPI_HOST` | `4780` / `127.0.0.1` | listen address. `just net up` writes the YAML `host`, which defaults to `0.0.0.0` for `ssh` devices so other machines can reach them |
 | `DPI_START_DIRS` | `~/dpi-work` | colon-separated folders where new sessions start, created at startup if missing: the directory browser opens there and relative cwds resolve against the first. Any existing directory is allowed as cwd |
 | `DPI_DATA_DIR` | `$DPI_HOME/backend` | catalog, app state, `sessions/`, `archive/` |
 | `DPI_HOME` | `~/.dpi` | where `backend.env` is read (set by the service unit) |
@@ -42,9 +42,9 @@ Flags `--port`, `--host`, `--name`, `--start-dirs`, `--data-dir` and `--env-file
 Devices are declared in the repo root's `dpi-network.yaml` (gitignored; start from [`dpi-network.example.yaml`](../../dpi-network.example.yaml)). Nothing else names a machine:
 
 ```bash
-just net up <id>   # (exe.dev: create →) provision → deploy → env → service → (exe.dev: expose →) register → wait online
+just net up <id>   # provision → deploy → env → service → register → wait online
 just net status    # probe every device
-just net logs <id>  |  just net restart <id>  |  just net deploy <id>  |  just net down <id>  |  just net destroy <id>
+just net logs <id>  |  just net restart <id>  |  just net deploy <id>  |  just net down <id>
 just net rotate <id>   # new token, restart, re-register
 just net probe <id>    # /healthz 200 and /v1/device 401 without a token
 ```
@@ -53,10 +53,9 @@ just net probe <id>    # /healthz 200 and /v1/device 401 without a token
 |---|---|---|
 | `local` | none (`just backend run`) or launchd/systemd | binds 127.0.0.1 |
 | `ssh` | `launchd` → `~/Library/LaunchAgents/dev.dpi.backend.plist`; `systemd` → `/etc/systemd/system/dpi-backend.service` | binds 0.0.0.0 by default; needs passwordless ssh; systemd needs `sudo -n` |
-| `exe-dev` | systemd | VM created on demand; the HTTPS proxy is set public, so the token is the gate |
 | `url` | none | connect only: `just net register <id> --token <t>` |
 
-Templates live in [`deploy/`](deploy/). The operator skill [`.claude/skills/agent-sandboxes-exe-dev/cookbook/dpi-network.md`](../../.claude/skills/agent-sandboxes-exe-dev/cookbook/dpi-network.md) covers debugging per kind.
+Templates live in [`deploy/`](deploy/). The operator cookbook [`dpi-sdk/DEVICE_OPS.md`](../dpi-sdk/DEVICE_OPS.md) covers debugging per kind.
 
 ## Layout on a device
 
@@ -75,7 +74,7 @@ Templates live in [`deploy/`](deploy/). The operator skill [`.claude/skills/agen
 - Closing a client never stops work. A backend restart resumes unfinished tasks from their checkpoints. Replay-safe tools may rerun, and unsafe ones return an interrupted result.
 - A token holder has the agent's shell and filesystem access on that device. Start dirs are where sessions begin, not a sandbox.
 - macOS `ssh` devices run as a LaunchAgent in the logged-in session, so enable auto-login for unattended reboots. Agents working under `~/Documents` need Full Disk Access for the node binary.
-- LAN `ssh` devices speak plain HTTP, so the token crosses the LAN in cleartext. exe.dev devices use HTTPS.
+- LAN `ssh` devices speak plain HTTP, so the token crosses the LAN in cleartext. Put a TLS terminator in front of them before they leave the LAN.
 - `jev-damage-control` is off by default. When on, it sends each bash command to the Jev API, and the command runs if Jev fails. It is a guardrail, not a sandbox.
 
 ## Demo runbook: hop into an already running agent
@@ -102,7 +101,7 @@ just tui new $DEVICE e2e-network --cwd '~/dpi/e2e'   # 3. a session in the repo'
 The one-request client needs nothing but curl. The answer comes back in the same request:
 
 ```bash
-read U T < <(sqlite3 -separator ' ' ~/.dpi/network.sqlite "select url, token from devices where id='vm-1'")
+read U T < <(sqlite3 -separator ' ' ~/.dpi/network.sqlite "select url, token from devices where id='mac-mini'")
 H=(-H "Authorization: Bearer $T" -H 'content-type: application/json')
 # cwd "." is the device's first start dir
 curl -s "$U/v1/sessions" "${H[@]}" -d '{"name":"oneshot","cwd":".","model":{"provider":"openrouter","modelId":"anthropic/claude-sonnet-5.5"}}'

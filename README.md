@@ -27,7 +27,7 @@ The command lives in [`.claude/commands/install.md`](.claude/commands/install.md
 
 ### Manual Install
 
-**Prereqs:** [Node.js 24](https://nodejs.org) (via [nvm](https://github.com/nvm-sh/nvm)), [`just`](https://github.com/casey/just), `zsh` (macOS ships it), an [OpenRouter](https://openrouter.ai) API key or a [Fireworks](https://fireworks.ai) API key with `DPI_PROVIDER=fireworks`. Remote devices need passwordless `ssh`, and exe.dev VMs need an [exe.dev](https://exe.dev) account.
+**Prereqs:** [Node.js 24](https://nodejs.org) (via [nvm](https://github.com/nvm-sh/nvm)), [`just`](https://github.com/casey/just), `zsh` (macOS ships it), an [OpenRouter](https://openrouter.ai) API key or a [Fireworks](https://fireworks.ai) API key with `DPI_PROVIDER=fireworks`. Remote devices need passwordless `ssh`.
 
 ```bash
 cp .env.example .env                           # set OPENROUTER_API_KEY; copied into each device's backend.env, never sent to clients
@@ -212,29 +212,27 @@ The [backend README](apps/dpi-backend/README.md#demo-runbook-hop-into-an-already
 ## Configure your network
 
 <p align="center">
-  <img src="images/17_devices_are_data.svg" alt="dpi-network.yaml lists local, mac-mini, linux-box and vm-1 by kind; just net up runs each kind's steps until every device is online" width="780">
+  <img src="images/17_devices_are_data.svg" alt="dpi-network.yaml lists local, mac-mini and linux-box by kind; just net up runs each kind's steps until every device is online" width="780">
 </p>
 
-Devices are data. `dpi-network.yaml` declares each one by kind, and no code or recipe names a machine. It is gitignored; create it from [`dpi-network.example.yaml`](dpi-network.example.yaml), which declares only `local` and has commented `ssh` and `exe-dev` examples. Tokens never live in the YAML: each device generates its own, and `just net register <id>` copies it into the hub registry.
+Devices are data. `dpi-network.yaml` declares each one by kind, and no code or recipe names a machine. It is gitignored; create it from [`dpi-network.example.yaml`](dpi-network.example.yaml), which declares only `local` and has a commented `ssh` example. Tokens never live in the YAML: each device generates its own, and `just net register <id>` copies it into the hub registry.
 
 | Kind | How it runs | `just net up <id>` does |
 |---|---|---|
 | `local` | `just backend run` on this machine, or a service if you set `service:` | env file and registry entry (plus the service when set) |
 | `ssh` | a launchd LaunchAgent (macOS) or a systemd unit (Linux) | install Node 24 with nvm, rsync the code and `npm ci`, env, service, register, wait online |
-| `exe-dev` | systemd on an [exe.dev](https://exe.dev) VM behind its HTTPS proxy | create the named VM if missing, the `ssh` steps, expose port 4780 over HTTPS before register |
 | `url` | anything already running | register the URL and token only |
 
 ```bash
 just net up <id>         # every step the device's kind supports, in order; idempotent
 just net status          # probe every device
-just net deploy <id>     # ssh and exe-dev: rsync code, npm ci and restart; data stays
+just net deploy <id>     # ssh: rsync code, npm ci and restart; data stays
 just net logs <id>       # tail the service log
 just net restart <id>    # restart the service
 just net rotate <id>     # new token on the device, then re-register
-just net destroy <id>    # exe-dev only; asks first; refuses VMs not in the YAML
 ```
 
-Every line of a device's `~/.dpi/backend.env` traces to the YAML: `DPI_PORT`, `DPI_HOST` and `DPI_START_DIRS` from `port`, `host` and `start_dirs`, secrets named in `env_keys` (values read from your `.env`), plain settings from `env`, the device id as `DPI_DEVICE_NAME`, and a `DPI_TOKEN` generated on the first `up`. New sessions start in `start_dirs` (default `~/dpi-work`, created if missing), and any existing folder on the device works as a session's working directory. The hub classifies each device as `online`, `checking`, `offline`, `unauthorized`, `mismatch` (the URL now answers with a different device identity) or `incompatible`. An offline device keeps its last tree, dimmed, with the exact terminal fix for its kind.
+Every line of a device's `~/.dpi/backend.env` traces to the YAML: `DPI_PORT`, `DPI_HOST` and `DPI_START_DIRS` from `port`, `host` and `start_dirs`, secrets named in `env_keys` (values read from your `.env`), plain settings from `env`, the device id as `DPI_DEVICE_NAME`, and a `DPI_TOKEN` generated on the first `up`. New sessions start in `start_dirs` (default `~/dpi-work`, created if missing), and any existing folder on the device works as a session's working directory. The hub classifies each device as `online`, `checking`, `offline`, `unauthorized`, `mismatch` (the URL now answers with a different device identity) or `incompatible`. An offline device keeps its last tree, dimmed, with the exact terminal fix for its kind. The operator cookbook [`apps/dpi-sdk/DEVICE_OPS.md`](apps/dpi-sdk/DEVICE_OPS.md) has each kind's steps, how to add a device and how to debug one that stays offline.
 
 ---
 
@@ -288,7 +286,7 @@ durable-pi/
 │   ├── dpi-tui/                       # pi-like terminal client on @earendil-works/pi-tui
 │   └── proactive-dpi-demo/            # the hook: Jev log watcher, incident agents, durable deploy approval
 ├── images/                            # README diagrams, numbered in reading order
-├── .claude/                           # commands/ (prime, install), skills/agent-sandboxes-exe-dev/ (device ops)
+├── .claude/                           # commands/ (prime, install)
 └── ai_docs/                           # pi and pi-durable documentation snapshots
 ```
 
@@ -331,9 +329,9 @@ just proactive take        # reset and run the proactive demo
 
 - **Durable means checkpointed, not exactly-once.** A `requestId` is admitted once, but an external effect (a payment, a page, a deploy) may have happened right before a crash. Replay-safe tools rerun and unsafe ones return an interrupted result. Effects still need their own idempotency.
 - **A token is a shell.** Anyone holding a device's token can run commands as that device's user. `start_dirs` only set where sessions begin. They are not a sandbox.
-- **LAN `ssh` devices speak plain HTTP**, so tokens cross the LAN in cleartext. exe.dev devices use HTTPS, and their proxy is public, so the token is the only gate.
+- **LAN `ssh` devices speak plain HTTP**, so tokens cross the LAN in cleartext. Put a TLS terminator in front of them before they leave the LAN.
 - **The hub holds every token.** It binds `127.0.0.1` and checks Host and Origin headers. Binding it to the LAN exposes every device it can reach.
-- **`dpi-backend` binds `127.0.0.1` unless told otherwise.** For `ssh` and `exe-dev` devices, `just net up` writes `DPI_HOST=0.0.0.0` (the default for the YAML's `host`) so clients can reach them, and the token guards everything under `/v1`.
+- **`dpi-backend` binds `127.0.0.1` unless told otherwise.** For `ssh` devices, `just net up` writes `DPI_HOST=0.0.0.0` (the default for the YAML's `host`) so clients can reach them, and the token guards everything under `/v1`.
 - **`jev-damage-control` is a guard, not a sandbox.** It sends each command to a third-party API, and when Jev is unreachable the command runs.
 - **The proactive demo has no login** and its agents run `bash`. It binds `127.0.0.1` unless you pass `--host 0.0.0.0`.
 - **macOS devices run as a LaunchAgent** in the logged-in session, so unattended reboots need auto-login.

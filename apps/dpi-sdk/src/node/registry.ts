@@ -8,7 +8,7 @@ import type { DeviceInfo, DeviceKind, DeviceStatus, DeviceTree, NetworkDevice } 
 
 export const dpiHome = () => process.env.DPI_HOME ?? join(homedir(), ".dpi");
 export const DEVICE_ID = /^[a-z0-9][a-z0-9-]{0,31}$/;
-export const DEVICE_KINDS: readonly DeviceKind[] = ["local", "ssh", "exe-dev", "url"];
+export const DEVICE_KINDS: readonly DeviceKind[] = ["local", "ssh", "url"];
 
 export interface DeviceRow {
   id: string;
@@ -97,7 +97,7 @@ export class NetworkRegistry {
       CREATE TABLE IF NOT EXISTS devices(
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
-        kind TEXT NOT NULL CHECK(kind IN ('local','ssh','exe-dev','url')),
+        kind TEXT NOT NULL CHECK(kind IN ('local','ssh','url')),
         url TEXT NOT NULL,
         token TEXT,
         source TEXT NOT NULL DEFAULT 'ui' CHECK(source IN ('config','ui')),
@@ -111,6 +111,8 @@ export class NetworkRegistry {
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS ui_state(key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL);`);
+    // Drop devices whose kind no longer exists (a registry written by an older build).
+    this.db.prepare("DELETE FROM devices WHERE kind NOT IN ('local','ssh','url')").run();
   }
 
   private row(raw: RawRow | undefined): DeviceRow | undefined {

@@ -13,23 +13,20 @@ test("dpi-network.example.yaml parses: defaults plus the local device", () => {
   assert.equal(config.devices.local.url, "http://127.0.0.1:4780");
   assert.deepEqual(config.devices.local.startDirs, [DEFAULT_START_DIR]);
   for (const d of Object.values(config.devices)) {
-    assert.ok(["local", "ssh", "exe-dev", "url"].includes(d.kind));
+    assert.ok(["local", "ssh", "url"].includes(d.kind));
     assert.ok(d.port > 0 && d.node > 0 && d.codeDir && d.homeDir);
-    if (d.kind === "exe-dev") assert.equal(d.ssh, `${d.vm}.exe.xyz`);
   }
 });
 
-test("validation rejects bad kinds, missing fields and bad ids; exe-dev derives url and ssh", () => {
+test("validation rejects bad kinds, missing fields and bad ids", () => {
   assert.throws(() => parseNetworkConfig("devices:\n  a:\n    kind: cloud\n    url: http://x"), /kind must be one of/);
   assert.throws(() => parseNetworkConfig("devices:\n  a:\n    kind: ssh\n    url: http://x\n    service: launchd"), /\.ssh must be/);
   assert.throws(() => parseNetworkConfig("devices:\n  a:\n    kind: ssh\n    ssh: u@h\n    url: http://x"), /service is required/);
   assert.throws(() => parseNetworkConfig("devices:\n  a:\n    kind: ssh\n    ssh: u@h\n    service: cron\n    url: http://x"), /launchd or systemd/);
   assert.throws(() => parseNetworkConfig("devices:\n  Bad_Id:\n    kind: url\n    url: http://x"), /id must match/);
   assert.throws(() => parseNetworkConfig("devices:\n  a:\n    kind: url"), /url must be/);
-  const c = parseNetworkConfig("defaults:\n  port: 5000\n  start_dirs: ['~/w']\ndevices:\n  vm:\n    kind: exe-dev\n    vm: my-vm-1\n  here:\n    kind: local");
-  assert.equal(c.devices.vm.url, "https://my-vm-1.exe.xyz");
-  assert.equal(c.devices.vm.ssh, "my-vm-1.exe.xyz");
-  assert.equal(c.devices.vm.service, "systemd");
+  assert.throws(() => parseNetworkConfig("devices:\n  a:\n    kind: exe-dev\n    vm: my-vm-1"), /kind must be one of/);
+  const c = parseNetworkConfig("defaults:\n  port: 5000\n  start_dirs: ['~/w']\ndevices:\n  here:\n    kind: local");
   assert.equal(c.devices.here.url, "http://127.0.0.1:5000");
   assert.deepEqual(c.devices.here.startDirs, ["~/w"]);
   assert.deepEqual(parseNetworkConfig("devices:\n  a:\n    kind: local").devices.a.startDirs, [DEFAULT_START_DIR]);

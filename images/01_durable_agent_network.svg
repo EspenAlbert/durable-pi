@@ -168,8 +168,8 @@
   <g>
     <rect x="894" y="330" width="258" height="214" rx="12" fill="#21191B" stroke="#443438" stroke-width="2"/>
     <use href="#g-cloud" x="912" y="356" width="58" height="40"/>
-    <text x="984" y="374" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="24" fill="#F3EDEE">vm-1</text>
-    <text x="984" y="400" font-size="20" fill="#B9AAAE">exe-dev</text>
+    <text x="984" y="374" font-family="'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace" font-size="24" fill="#F3EDEE">api-box</text>
+    <text x="984" y="400" font-size="20" fill="#B9AAAE">url</text>
     <use href="#g-pi" x="912" y="420" width="60" height="60"/>
     <use href="#g-db" x="1088" y="421" width="46" height="58"/>
     <path class="a ln" style="animation-name: mv3" d="M 984 450 H1082" stroke="#FF5252" stroke-width="2.5" stroke-dasharray="6 5" marker-end="url(#ah)"/>

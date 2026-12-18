@@ -3,12 +3,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { createInterface } from "node:readline/promises";
 import type { DeviceKind } from "../api.js";
 import { DpiClient } from "../client.js";
 import { syncConfigToRegistry, type NetDevice, type NetworkConfig } from "./config.js";
 import { NetworkRegistry } from "./registry.js";
-import { exeDev, q, remote, rsync, run, shPath, sleep } from "./ops.js";
+import { q, remote, rsync, run, shPath, sleep } from "./ops.js";
 
 export interface DriverContext {
   config: NetworkConfig;
@@ -19,17 +18,14 @@ export interface DriverContext {
 
 export type Verb =
   | "up"
-  | "create"
   | "provision"
   | "deploy"
   | "env"
   | "service"
-  | "expose"
   | "register"
   | "restart"
   | "down"
   | "logs"
-  | "destroy"
   | "rotate";
 
 export type Driver = Partial<Record<Verb, (device: NetDevice, ctx: DriverContext) => Promise<void>>>;
@@ -74,13 +70,9 @@ const abs = (p: string, home: string) => (p === "~" ? home : p.startsWith("~/") 
 
 async function provision(device: NetDevice, ctx: DriverContext) {
   ctx.log(`provision ${device.id}: nvm + node ${device.node}`);
-  const apt =
-    device.kind === "exe-dev"
-      ? `if command -v apt-get >/dev/null; then sudo -n apt-get update -qq >/dev/null && sudo -n DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git rsync curl build-essential ripgrep >/dev/null; fi\n`
-      : "";
   const result = await exec(
     device,
-    `${apt}if [ ! -s "$NVM_DIR/nvm.sh" ]; then curl -fsSL ${NVM_INSTALL} | PROFILE=/dev/null bash >/dev/null; fi
+    `if [ ! -s "$NVM_DIR/nvm.sh" ]; then curl -fsSL ${NVM_INSTALL} | PROFILE=/dev/null bash >/dev/null; fi
 . "$NVM_DIR/nvm.sh"
 nvm install ${device.node} >/dev/null 2>&1
 echo "node: $(nvm which ${device.node})"`,
@@ -276,77 +268,6 @@ const sshDriver: Driver = {
   },
 };
 
-async function exeVms(): Promise<string[]> {
-  const out = await exeDev<{ vms?: { vm_name?: string; name?: string; dns_name?: string }[] }>(["ls"]);
-  return (out.vms ?? []).map((v) => v.vm_name ?? v.name ?? (v.dns_name ?? "").replace(/\.exe\.xyz$/, ""));
-}
-
-async function exeCreate(device: NetDevice, ctx: DriverContext) {
-  const vm = device.vm!;
-  if ((await exeVms()).includes(vm)) {
-    ctx.log(`create ${device.id}: VM ${vm} already exists`);
-  } else {
-    const c = device.create ?? {};
-    ctx.log(`create ${device.id}: ssh exe.dev new --name=${vm}`);
-    await exeDev(
-      [
-        "new",
-        `--name=${vm}`,
-        ...(c.cpu ? [`--cpu=${c.cpu}`] : []),
-        ...(c.memory ? [`--memory=${c.memory}`] : []),
-        ...(c.disk ? [`--disk=${c.disk}`] : []),
-      ],
-      300_000,
-    );
-  }
-  for (let i = 0; i < 40; i++) {
-    const ok = await run("ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=accept-new", device.ssh!, "echo READY"], {
-      allowFail: true,
-      timeoutMs: 20_000,
-    });
-    if (ok.stdout.includes("READY")) return ctx.log(`create ${device.id}: ssh ${device.ssh} ready`);
-    await sleep(3000);
-  }
-  throw Error(`${device.id}: ${device.ssh} never accepted ssh`);
-}
-
-async function exeExpose(device: NetDevice, ctx: DriverContext) {
-  await exeDev(["share", "port", device.vm!, String(device.port)]);
-  await exeDev(["share", "set-public", device.vm!]);
-  ctx.log(`expose ${device.id}: ${device.url} → :${device.port}, public (the bearer token is the gate)`);
-}
-
-async function exeDestroy(device: NetDevice, ctx: DriverContext) {
-  const vm = device.vm!;
-  if (!(await exeVms()).includes(vm)) return ctx.log(`destroy ${device.id}: VM ${vm} does not exist`);
-  if (!ctx.args.includes("--yes")) {
-    const rl = createInterface({ input: process.stdin, output: process.stdout });
-    const answer = await rl.question(`Destroy exe.dev VM ${vm} and its disk? Type the VM name to confirm: `);
-    rl.close();
-    if (answer.trim() !== vm) return ctx.log("destroy: cancelled");
-  }
-  await exeDev(["rm", vm], 120_000);
-  ctx.registry.forgetUid(device.id);
-  ctx.log(`destroy ${device.id}: VM ${vm} removed`);
-}
-
-const exeDevDriver: Driver = {
-  ...sshDriver,
-  create: exeCreate,
-  expose: exeExpose,
-  destroy: exeDestroy,
-  async up(d, ctx) {
-    await exeCreate(d, ctx);
-    await provision(d, ctx);
-    await deploy(d, ctx);
-    await writeEnv(d, ctx);
-    await installService(d, ctx);
-    await exeExpose(d, ctx);
-    await register(d, ctx);
-    await waitOnline(d, ctx);
-  },
-};
-
 const localDriver: Driver = {
   env: (d, ctx) => writeEnv(d, ctx),
   register,
@@ -394,7 +315,6 @@ const urlDriver: Driver = {
 export const drivers: Record<DeviceKind, Driver> = {
   local: localDriver,
   ssh: sshDriver,
-  "exe-dev": exeDevDriver,
   url: urlDriver,
 };
 
