@@ -197,6 +197,20 @@ async function textsOfKind(
     );
 }
 
+/** The display entries of one kind, as their `data.text`, oldest first. */
+async function stepTexts(
+  main: {
+    entries: (o: { scope?: "active" | "all" }) => Promise<{ items: WireEntry[] }>;
+  },
+  kind: string,
+) {
+  const page = await main.entries({ scope: "all" });
+  return page.items
+    .filter((e) => e.kind === kind)
+    .sort((a, b) => a.id - b.id)
+    .map((e) => String((e.data as { text?: unknown } | undefined)?.text ?? ""));
+}
+
 // ---------------------------------------------------------------- Q1, Q2, Q3
 
 test("a WIPS workflow task signals, submits to its own conversation and reports the turn", async () => {
@@ -965,6 +979,67 @@ test("the turn guard blocks git push and git commit --no-verify in the agent's b
       await gitSubjects(workspace),
       ["first"],
       "nothing was pushed or committed behind the hooks",
+    );
+  } finally {
+    await wips.stop();
+    await server.stop();
+    await t.cleanup();
+  }
+});
+
+test("the workflow writes a step entry for every phase of a turn", async () => {
+  const t = await tempStore();
+  const token = newToken();
+  const server = await bootServer({
+    home: join(t.root, "home"),
+    startDirs: t.work,
+    token,
+  });
+  const wips = new StubWips();
+  const wipsUrl = await wips.start();
+  try {
+    const client = new DpiClient(server.base, token);
+    const session = await client.createSession({
+      name: "WIPS steps",
+      cwd: t.work,
+      model: faux,
+    });
+    const main = client.agent(session.id, "main");
+    const { taskId } = await main.startWipsJob({ wipsUrl, session: "wip-steps" });
+    await until(
+      async () => parkedInAwaitWake(await where(client, session.id, taskId)),
+      5000,
+      "await_wake",
+    );
+
+    wips.plans.set(1, {
+      action: "turn",
+      prompt: "!echo answered",
+      files: [{ path: "questions/a.md", content: QUESTION }],
+    });
+    await client.session(session.id).signal(taskId, {
+      kind: "wips.wake",
+      key: "turn-1",
+      value: { reason: "steps", eventRefs: [] },
+    });
+    await until(
+      async () => wips.reportOf(1) !== undefined,
+      30000,
+      "the turn 1 report",
+    );
+
+    const steps = await stepTexts(main, "wips.step");
+    assert.deepEqual(
+      steps.slice(0, 6),
+      [
+        "Turn 1: waiting for WIPS to reserve the turn.",
+        "Turn 1: the plan writes 1 file(s): questions/a.md.",
+        "Turn 1: wrote 1 file(s) under turns/1/in/.",
+        "Turn 1: the agent is answering.",
+        "Turn 1 answered.",
+        "Turn 1: reported to WIPS: answered.",
+      ],
+      "every phase of the turn left a step in the conversation",
     );
   } finally {
     await wips.stop();

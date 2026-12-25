@@ -16,7 +16,9 @@ import {
   defineExtension,
   defineTask,
   SubmissionSettled,
+  type ConversationId,
   type Extension,
+  type Tx,
 } from "@earendil-works/pi-durable";
 import { messageText } from "../../../dpi-sdk/src/transcript.js";
 import { WipsClient, type TurnReport } from "./contract.js";
@@ -63,6 +65,21 @@ type WorkflowResult = { turns: number; lastTurn: number };
 export const wakeKey = (turn: number) => `turn-${turn}`;
 export const settledKey = (turn: number) => `settled-${turn}`;
 
+/**
+ * The transcript entry kind that shows one step of the workflow. The entry carries no model
+ * messages, so it is display only: the agent never sees it, and a client renders it as an event
+ * line in the conversation (the hub's transcript, for one).
+ */
+const STEP = "wips.step";
+
+/** Append one step line to the workflow's conversation, so the steps show while the turn runs. */
+async function step(tx: Tx, conversationId: ConversationId, text: string): Promise<void> {
+  await tx.appendEntry(conversationId, { kind: STEP, data: { text } });
+}
+
+/** A short commit sha, or the empty string. */
+const shortSha = (sha: string | undefined) => (sha ? sha.slice(0, 7) : "");
+
 export const AgentWorkflow = defineTask<
   WorkflowInput,
   Checkpoint,
@@ -95,11 +112,14 @@ export const AgentWorkflow = defineTask<
     await_wake: async (task, runtime, ctx) => {
       const { turn } = task.state.checkpoint;
       await runtime.commit(
-        () => ({
-          status: "sleeping",
-          signals: [Wake.key(wakeKey(turn))],
-          checkpoint: { phase: "plan", turn },
-        }),
+        async (tx) => {
+          await step(tx, runtime.conversationId, `Turn ${turn}: waiting for WIPS to reserve the turn.`);
+          return {
+            status: "sleeping",
+            signals: [Wake.key(wakeKey(turn))],
+            checkpoint: { phase: "plan", turn },
+          };
+        },
         ctx,
       );
     },
@@ -113,32 +133,46 @@ export const AgentWorkflow = defineTask<
       ).plan(turn);
       if (plan.action === "stop") {
         await runtime.commit(
-          () => ({
-            status: "terminal",
-            outcome: {
-              status: "completed",
-              result: { turns: turn - 1, lastTurn: turn },
-            },
-          }),
+          async (tx) => {
+            await step(tx, runtime.conversationId, `Turn ${turn}: the plan says stop.`);
+            return {
+              status: "terminal",
+              outcome: {
+                status: "completed",
+                result: { turns: turn - 1, lastTurn: turn },
+              },
+            };
+          },
           ctx,
         );
         return;
       }
       if (plan.action === "skip") {
         await runtime.commit(
-          () => ({
-            status: "running",
-            checkpoint: { phase: "await_wake", turn: turn + 1 },
-          }),
+          async (tx) => {
+            await step(tx, runtime.conversationId, `Turn ${turn}: the plan says skip.`);
+            return {
+              status: "running",
+              checkpoint: { phase: "await_wake", turn: turn + 1 },
+            };
+          },
           ctx,
         );
         return;
       }
       await runtime.commit(
-        () => ({
-          status: "running",
-          checkpoint: { phase: "materialize", turn, prompt: plan.prompt, files: plan.files },
-        }),
+        async (tx) => {
+          const paths = plan.files.map((f) => f.path).join(", ");
+          await step(
+            tx,
+            runtime.conversationId,
+            `Turn ${turn}: the plan writes ${plan.files.length} file(s)${paths ? `: ${paths}` : ""}.`,
+          );
+          return {
+            status: "running",
+            checkpoint: { phase: "materialize", turn, prompt: plan.prompt, files: plan.files },
+          };
+        },
         ctx,
       );
     },
@@ -152,10 +186,18 @@ export const AgentWorkflow = defineTask<
         inbound = result.inbound;
       }
       await runtime.commit(
-        () => ({
-          status: "running",
-          checkpoint: { phase: "agent", turn, prompt, inbound },
-        }),
+        async (tx) => {
+          const wrote = `Turn ${turn}: wrote ${files.length} file(s) under turns/${turn}/in/`;
+          await step(
+            tx,
+            runtime.conversationId,
+            inbound ? `${wrote} and committed ${shortSha(inbound)}.` : `${wrote}.`,
+          );
+          return {
+            status: "running",
+            checkpoint: { phase: "agent", turn, prompt, inbound },
+          };
+        },
         ctx,
       );
     },
@@ -179,11 +221,14 @@ export const AgentWorkflow = defineTask<
         ctx,
       );
       await runtime.commit(
-        () => ({
-          status: "sleeping",
-          signals: [SubmissionSettled.key(settledKey(turn))],
-          checkpoint: { phase: "collect", turn, inbound: task.state.checkpoint.inbound },
-        }),
+        async (tx) => {
+          await step(tx, runtime.conversationId, `Turn ${turn}: the agent is answering.`);
+          return {
+            status: "sleeping",
+            signals: [SubmissionSettled.key(settledKey(turn))],
+            checkpoint: { phase: "collect", turn, inbound: task.state.checkpoint.inbound },
+          };
+        },
         ctx,
       );
     },
@@ -242,23 +287,29 @@ export const AgentWorkflow = defineTask<
         .filter(Boolean)
         .join(" ");
       await runtime.commit(
-        () => ({
-          status: "running",
-          checkpoint: {
-            phase: "report",
-            turn,
-            inbound,
-            collected: {
-              status,
-              answer: answered ? answer : undefined,
-              answerEntry: answered ? record!.answer : undefined,
-              hooks,
-              events,
-              commit: head,
-              summary,
+        async (tx) => {
+          const parts = [summary];
+          if (head) parts.push(`Head is ${shortSha(head)}.`);
+          if (hooks && !hooks.ok) parts.push("The workspace hooks failed.");
+          await step(tx, runtime.conversationId, parts.join(" "));
+          return {
+            status: "running",
+            checkpoint: {
+              phase: "report",
+              turn,
+              inbound,
+              collected: {
+                status,
+                answer: answered ? answer : undefined,
+                answerEntry: answered ? record!.answer : undefined,
+                hooks,
+                events,
+                commit: head,
+                summary,
+              },
             },
-          },
-        }),
+          };
+        },
         ctx,
       );
     },
@@ -282,10 +333,13 @@ export const AgentWorkflow = defineTask<
         },
       );
       await runtime.commit(
-        () => ({
-          status: "running",
-          checkpoint: { phase: "await_wake", turn: turn + 1 },
-        }),
+        async (tx) => {
+          await step(tx, runtime.conversationId, `Turn ${turn}: reported to WIPS: ${collected.status}.`);
+          return {
+            status: "running",
+            checkpoint: { phase: "await_wake", turn: turn + 1 },
+          };
+        },
         ctx,
       );
     },
