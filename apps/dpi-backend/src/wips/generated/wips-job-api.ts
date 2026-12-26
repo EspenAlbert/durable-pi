@@ -42,6 +42,63 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** CheckResult */
+        CheckResult: {
+            /**
+             * Duration S
+             * @default 0
+             */
+            duration_s: number;
+            /** Exit Code */
+            exit_code?: number | null;
+            /** Id */
+            id: string;
+            /**
+             * Log
+             * @default
+             */
+            log: string;
+            /** Scope Hash */
+            scope_hash: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "passed" | "failed" | "timed_out" | "skipped";
+            /**
+             * Tail
+             * @default
+             */
+            tail: string;
+        };
+        /**
+         * CommandResult
+         * @description One `mise run` by the job. `skipped` means a green record matched; the command did not run.
+         */
+        CommandResult: {
+            /**
+             * Duration S
+             * @default 0
+             */
+            duration_s: number;
+            /** Exit Code */
+            exit_code?: number | null;
+            /**
+             * Log
+             * @default
+             */
+            log: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "passed" | "failed" | "timed_out" | "skipped";
+            /**
+             * Tail
+             * @default
+             */
+            tail: string;
+        };
         /**
          * ErrorBody
          * @description Every error a WIPS route returns (D23: always a JSON object).
@@ -81,6 +138,89 @@ export interface components {
             output: string;
         };
         /**
+         * PlannedCheck
+         * @description One repo check. The job runs it only when no green record matches its scope hash.
+         */
+        PlannedCheck: {
+            /** Command */
+            command: string;
+            /**
+             * Globs
+             * @default []
+             */
+            globs: string[];
+            /**
+             * Green
+             * @default []
+             */
+            green: string[];
+            /** Id */
+            id: string;
+            /**
+             * Needs Services
+             * @default false
+             */
+            needs_services: boolean;
+            /**
+             * Paths
+             * @default [
+             *       "**"
+             *     ]
+             */
+            paths: string[];
+            /** Task */
+            task: string;
+            /** Timeout S */
+            timeout_s: number;
+        };
+        /**
+         * PlannedSetup
+         * @description The dependency install the job re-runs when a turn changed a file matching `paths` in the clone.
+         */
+        PlannedSetup: {
+            /** Paths */
+            paths: string[];
+            /**
+             * Task
+             * @default wips:setup
+             */
+            task: string;
+            /** Timeout S */
+            timeout_s: number;
+        };
+        /**
+         * RepoPlan
+         * @description Everything the job needs about the PR clone; the job knows nothing else about the repo.
+         */
+        RepoPlan: {
+            /**
+             * Checks
+             * @default []
+             */
+            checks: components["schemas"]["PlannedCheck"][];
+            /** Clone */
+            clone: string;
+            setup?: components["schemas"]["PlannedSetup"] | null;
+            /** Tooling Version */
+            tooling_version: string;
+        };
+        /** RepoResult */
+        RepoResult: {
+            /**
+             * Checks
+             * @default []
+             */
+            checks: components["schemas"]["CheckResult"][];
+            /** Head */
+            head: string;
+            setup?: components["schemas"]["CommandResult"] | null;
+            /**
+             * Tools
+             * @default []
+             */
+            tools: components["schemas"]["ToolVersion"][];
+        };
+        /**
          * ReportAck
          * @description WIPS's answer to a report. `answers` is how many replies were written.
          */
@@ -108,6 +248,26 @@ export interface components {
             /** Turn */
             turn: number;
         };
+        /**
+         * ToolVersion
+         * @description One line of `mise ls --current --json` for the clone.
+         */
+        ToolVersion: {
+            /**
+             * Requested
+             * @default
+             */
+            requested: string;
+            /**
+             * Source
+             * @default
+             */
+            source: string;
+            /** Tool */
+            tool: string;
+            /** Version */
+            version: string;
+        };
         /** TurnPlan */
         TurnPlan: {
             /**
@@ -125,6 +285,7 @@ export interface components {
              * @default
              */
             prompt: string;
+            repo?: components["schemas"]["RepoPlan"] | null;
             /** Turn */
             turn: number;
         };
@@ -146,6 +307,7 @@ export interface components {
             hooks?: components["schemas"]["HooksResult"] | null;
             /** Inbound */
             inbound?: string | null;
+            repo?: components["schemas"]["RepoResult"] | null;
             /**
              * Status
              * @enum {string}
@@ -175,11 +337,18 @@ export interface components {
     headers: never;
     pathItems: never;
 }
+export type SchemaCheckResult = components['schemas']['CheckResult'];
+export type SchemaCommandResult = components['schemas']['CommandResult'];
 export type SchemaErrorBody = components['schemas']['ErrorBody'];
 export type SchemaFileSpec = components['schemas']['FileSpec'];
 export type SchemaHttpValidationError = components['schemas']['HTTPValidationError'];
 export type SchemaHooksResult = components['schemas']['HooksResult'];
+export type SchemaPlannedCheck = components['schemas']['PlannedCheck'];
+export type SchemaPlannedSetup = components['schemas']['PlannedSetup'];
+export type SchemaRepoPlan = components['schemas']['RepoPlan'];
+export type SchemaRepoResult = components['schemas']['RepoResult'];
 export type SchemaReportAck = components['schemas']['ReportAck'];
+export type SchemaToolVersion = components['schemas']['ToolVersion'];
 export type SchemaTurnPlan = components['schemas']['TurnPlan'];
 export type SchemaTurnReport = components['schemas']['TurnReport'];
 export type SchemaValidationError = components['schemas']['ValidationError'];

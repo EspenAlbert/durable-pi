@@ -1,6 +1,107 @@
 {
   "components": {
     "schemas": {
+      "CheckResult": {
+        "properties": {
+          "duration_s": {
+            "default": 0,
+            "title": "Duration S",
+            "type": "number"
+          },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Code"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "log": {
+            "default": "",
+            "title": "Log",
+            "type": "string"
+          },
+          "scope_hash": {
+            "title": "Scope Hash",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "passed",
+              "failed",
+              "timed_out",
+              "skipped"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tail": {
+            "default": "",
+            "title": "Tail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "id",
+          "scope_hash"
+        ],
+        "title": "CheckResult",
+        "type": "object"
+      },
+      "CommandResult": {
+        "description": "One `mise run` by the job. `skipped` means a green record matched; the command did not run.",
+        "properties": {
+          "duration_s": {
+            "default": 0,
+            "title": "Duration S",
+            "type": "number"
+          },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Code"
+          },
+          "log": {
+            "default": "",
+            "title": "Log",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "passed",
+              "failed",
+              "timed_out",
+              "skipped"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tail": {
+            "default": "",
+            "title": "Tail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "CommandResult",
+        "type": "object"
+      },
       "ErrorBody": {
         "description": "Every error a WIPS route returns (D23: always a JSON object).",
         "properties": {
@@ -71,6 +172,169 @@
         "title": "HooksResult",
         "type": "object"
       },
+      "PlannedCheck": {
+        "description": "One repo check. The job runs it only when no green record matches its scope hash.",
+        "properties": {
+          "command": {
+            "title": "Command",
+            "type": "string"
+          },
+          "globs": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Globs",
+            "type": "array"
+          },
+          "green": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Green",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "needs_services": {
+            "default": false,
+            "title": "Needs Services",
+            "type": "boolean"
+          },
+          "paths": {
+            "default": [
+              "**"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Paths",
+            "type": "array"
+          },
+          "task": {
+            "title": "Task",
+            "type": "string"
+          },
+          "timeout_s": {
+            "title": "Timeout S",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "task",
+          "command",
+          "timeout_s"
+        ],
+        "title": "PlannedCheck",
+        "type": "object"
+      },
+      "PlannedSetup": {
+        "description": "The dependency install the job re-runs when a turn changed a file matching `paths` in the clone.",
+        "properties": {
+          "paths": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Paths",
+            "type": "array"
+          },
+          "task": {
+            "default": "wips:setup",
+            "title": "Task",
+            "type": "string"
+          },
+          "timeout_s": {
+            "title": "Timeout S",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "paths",
+          "timeout_s"
+        ],
+        "title": "PlannedSetup",
+        "type": "object"
+      },
+      "RepoPlan": {
+        "description": "Everything the job needs about the PR clone; the job knows nothing else about the repo.",
+        "properties": {
+          "checks": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PlannedCheck"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "clone": {
+            "title": "Clone",
+            "type": "string"
+          },
+          "setup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlannedSetup"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tooling_version": {
+            "title": "Tooling Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "clone",
+          "tooling_version"
+        ],
+        "title": "RepoPlan",
+        "type": "object"
+      },
+      "RepoResult": {
+        "properties": {
+          "checks": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CheckResult"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "head": {
+            "title": "Head",
+            "type": "string"
+          },
+          "setup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommandResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tools": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ToolVersion"
+            },
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "required": [
+          "head"
+        ],
+        "title": "RepoResult",
+        "type": "object"
+      },
       "ReportAck": {
         "description": "WIPS's answer to a report. `answers` is how many replies were written.",
         "properties": {
@@ -110,6 +374,35 @@
         "title": "ReportAck",
         "type": "object"
       },
+      "ToolVersion": {
+        "description": "One line of `mise ls --current --json` for the clone.",
+        "properties": {
+          "requested": {
+            "default": "",
+            "title": "Requested",
+            "type": "string"
+          },
+          "source": {
+            "default": "",
+            "title": "Source",
+            "type": "string"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool",
+          "version"
+        ],
+        "title": "ToolVersion",
+        "type": "object"
+      },
       "TurnPlan": {
         "properties": {
           "action": {
@@ -133,6 +426,16 @@
             "default": "",
             "title": "Prompt",
             "type": "string"
+          },
+          "repo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepoPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "turn": {
             "title": "Turn",
@@ -214,6 +517,16 @@
               }
             ],
             "title": "Inbound"
+          },
+          "repo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepoResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "enum": [
