@@ -8,6 +8,9 @@
 //                 submission's `SubmissionSettled` signal
 //   collect       re-runs the workspace hooks from the inbound commit, reads out/events/turn-{N}.json
 //                 and decides the turn's status
+//   checks        for a plan with a PR clone: re-runs setup when a setup path changed, runs each planned
+//                 check unless its scope hash is green, and records the resolved tool versions. One
+//                 unit per run of the phase, so a restart repeats at most one check
 //   report        sends the turn's outcome back to WIPS and waits for the next turn
 //
 // The turn number is part of the signal key, so a wake for a turn that is already reserved is a
@@ -20,8 +23,25 @@ import {
   type Extension,
   type Tx,
 } from "@earendil-works/pi-durable";
+import { join } from "node:path";
 import { messageText } from "../../../dpi-sdk/src/transcript.js";
-import { WipsClient, type TurnReport } from "./contract.js";
+import {
+  WipsClient,
+  type CheckResult,
+  type CommandResult,
+  type RepoPlan,
+  type RepoResult,
+  type TurnReport,
+} from "./contract.js";
+import {
+  anyMatch,
+  changedPaths,
+  currentTools,
+  listTree,
+  logName,
+  runMiseTask,
+  scopeHash,
+} from "./repo-checks.js";
 import { Wake } from "./signals.js";
 import {
   isGitRepo,
@@ -49,14 +69,30 @@ type Collected = {
   events: unknown;
   commit?: string;
   summary: string;
+  repo?: RepoResult;
 };
+
+/** What the `checks` phase has done so far. `setup` is undefined until decided, null when not needed. */
+type RepoProgress = {
+  head: string;
+  /** Run checks: the turn was answered and moved the clone's HEAD. */
+  run: boolean;
+  hashes: Record<string, string>;
+  setup?: CommandResult | null;
+  services?: CommandResult;
+  checks: CheckResult[];
+};
+
+/** The PR clone context a turn carries from `plan` to `checks`. Absent for sessions without a clone. */
+type RepoContext = { repo?: RepoPlan; cloneInbound?: string };
 
 type Checkpoint =
   | { phase: "await_wake"; turn: number }
   | { phase: "plan"; turn: number }
-  | { phase: "materialize"; turn: number; prompt: string; files: { path: string; content: string }[] }
-  | { phase: "agent"; turn: number; prompt: string; inbound?: string }
-  | { phase: "collect"; turn: number; inbound?: string }
+  | ({ phase: "materialize"; turn: number; prompt: string; files: { path: string; content: string }[] } & RepoContext)
+  | ({ phase: "agent"; turn: number; prompt: string; inbound?: string } & RepoContext)
+  | ({ phase: "collect"; turn: number; inbound?: string } & RepoContext)
+  | ({ phase: "checks"; turn: number; inbound?: string; collected: Collected; progress?: RepoProgress } & RepoContext)
   | { phase: "report"; turn: number; inbound?: string; collected: Collected };
 
 type WorkflowResult = { turns: number; lastTurn: number };
@@ -170,7 +206,13 @@ export const AgentWorkflow = defineTask<
           );
           return {
             status: "running",
-            checkpoint: { phase: "materialize", turn, prompt: plan.prompt, files: plan.files },
+            checkpoint: {
+              phase: "materialize",
+              turn,
+              prompt: plan.prompt,
+              files: plan.files,
+              repo: plan.repo ?? undefined,
+            },
           };
         },
         ctx,
@@ -179,11 +221,14 @@ export const AgentWorkflow = defineTask<
 
     // Write the plan's files into the workspace and commit them as the turn's inbound base.
     materialize: async (task, runtime, ctx) => {
-      const { turn, prompt, files } = task.state.checkpoint;
+      const { turn, prompt, files, repo } = task.state.checkpoint;
       let inbound: string | undefined;
+      let cloneInbound: string | undefined;
       if (task.input.workspaceDir) {
         const result = await materializeTurn(task.input.workspaceDir, turn, files);
         inbound = result.inbound;
+        // The clone's HEAD before the agent runs: checks run only when the turn moved it.
+        if (repo) cloneInbound = await gitHead(join(task.input.workspaceDir, repo.clone));
       }
       await runtime.commit(
         async (tx) => {
@@ -195,7 +240,7 @@ export const AgentWorkflow = defineTask<
           );
           return {
             status: "running",
-            checkpoint: { phase: "agent", turn, prompt, inbound },
+            checkpoint: { phase: "agent", turn, prompt, inbound, repo, cloneInbound },
           };
         },
         ctx,
@@ -204,7 +249,7 @@ export const AgentWorkflow = defineTask<
 
     // Run the turn's prompt in the workflow's own conversation, then park until it is answered.
     agent: async (task, runtime, ctx) => {
-      const { turn, prompt } = task.state.checkpoint;
+      const { turn, prompt, repo, cloneInbound } = task.state.checkpoint;
       const handle = await runtime.conversation(runtime.conversationId, ctx);
       if (!handle)
         throw Error(
@@ -226,7 +271,7 @@ export const AgentWorkflow = defineTask<
           return {
             status: "sleeping",
             signals: [SubmissionSettled.key(settledKey(turn))],
-            checkpoint: { phase: "collect", turn, inbound: task.state.checkpoint.inbound },
+            checkpoint: { phase: "collect", turn, inbound: task.state.checkpoint.inbound, repo, cloneInbound },
           };
         },
         ctx,
@@ -235,7 +280,7 @@ export const AgentWorkflow = defineTask<
 
     // After the settlement: decide the turn's status, re-run the workspace hooks, read the events.
     collect: async (task, runtime, ctx) => {
-      const { turn, inbound } = task.state.checkpoint;
+      const { turn, inbound, repo, cloneInbound } = task.state.checkpoint;
       const workspaceDir = task.input.workspaceDir;
       const settled = await runtime.readSignal(
         SubmissionSettled,
@@ -292,26 +337,121 @@ export const AgentWorkflow = defineTask<
           if (head) parts.push(`Head is ${shortSha(head)}.`);
           if (hooks && !hooks.ok) parts.push("The workspace hooks failed.");
           await step(tx, runtime.conversationId, parts.join(" "));
+          const collected: Collected = {
+            status,
+            answer: answered ? answer : undefined,
+            answerEntry: answered ? record!.answer : undefined,
+            hooks,
+            events,
+            commit: head,
+            summary,
+          };
           return {
             status: "running",
-            checkpoint: {
-              phase: "report",
-              turn,
-              inbound,
-              collected: {
-                status,
-                answer: answered ? answer : undefined,
-                answerEntry: answered ? record!.answer : undefined,
-                hooks,
-                events,
-                commit: head,
-                summary,
-              },
-            },
+            checkpoint:
+              repo && workspaceDir
+                ? { phase: "checks", turn, inbound, collected, repo, cloneInbound }
+                : { phase: "report", turn, inbound, collected },
           };
         },
         ctx,
       );
+    },
+
+    // The PR clone: one unit of work per run, checkpointed, then the result goes into the report.
+    checks: async (task, runtime, ctx) => {
+      const { turn, inbound, collected, repo, cloneInbound, progress } = task.state.checkpoint;
+      const workspaceDir = task.input.workspaceDir!;
+      const cloneDir = join(workspaceDir, repo!.clone);
+      const next = (p: RepoProgress | undefined, text: string, done?: RepoResult) =>
+        runtime.commit(
+          async (tx) => {
+            if (text) await step(tx, runtime.conversationId, text);
+            return {
+              status: "running",
+              checkpoint: done || !p
+                ? { phase: "report", turn, inbound, collected: { ...collected, repo: done } }
+                : { phase: "checks", turn, inbound, collected, repo, cloneInbound, progress: p },
+            };
+          },
+          ctx,
+        );
+
+      if (!progress) {
+        const head = (await isGitRepo(cloneDir)) ? await gitHead(cloneDir) : undefined;
+        if (!head) {
+          await next(undefined, `Turn ${turn}: no clone at ${repo!.clone}/, so no checks.`);
+          return;
+        }
+        const run = collected.status === "answered" && head !== cloneInbound;
+        const hashes: Record<string, string> = {};
+        if (run) {
+          // One tree listing per turn, shared by every check.
+          const entries = await listTree(cloneDir);
+          for (const check of repo!.checks) hashes[check.id] = scopeHash(entries, check);
+        }
+        const text = run
+          ? `Turn ${turn}: the clone moved to ${shortSha(head)}; ${repo!.checks.length} check(s) planned.`
+          : `Turn ${turn}: the clone did not move; no checks.`;
+        await next({ head, run, hashes, checks: [] }, text);
+        return;
+      }
+
+      if (progress.setup === undefined) {
+        let setup: CommandResult | null = null;
+        if (progress.run && repo!.setup && cloneInbound) {
+          const changed = await changedPaths(cloneDir, cloneInbound, progress.head);
+          if (anyMatch(changed, repo!.setup.paths))
+            setup = await runMiseTask({
+              workspaceDir,
+              task: repo!.setup.task,
+              timeoutS: repo!.setup.timeout_s,
+              log: logName(turn, "setup"),
+            });
+        }
+        await next({ ...progress, setup }, setup ? `Turn ${turn}: setup ${setup.status} in ${setup.duration_s}s.` : "");
+        return;
+      }
+
+      const pending = progress.run ? repo!.checks[progress.checks.length] : undefined;
+      if (pending) {
+        const hash = progress.hashes[pending.id];
+        let services = progress.services;
+        let result: CheckResult;
+        if (pending.green.includes(hash)) {
+          result = { id: pending.id, scope_hash: hash, status: "skipped", duration_s: 0, log: "", tail: "" };
+        } else {
+          // Services are safe to repeat, but once per turn is enough.
+          if (pending.needs_services && !services)
+            services = await runMiseTask({
+              workspaceDir,
+              task: "wips:services",
+              timeoutS: pending.timeout_s,
+              log: logName(turn, "services"),
+            });
+          const ran = await runMiseTask({
+            workspaceDir,
+            task: pending.task,
+            timeoutS: pending.timeout_s,
+            log: logName(turn, pending.id),
+          });
+          result = { id: pending.id, scope_hash: hash, ...ran };
+        }
+        const text =
+          result.status === "skipped"
+            ? `Turn ${turn}: check ${pending.id} is green at this code; skipped.`
+            : `Turn ${turn}: check ${pending.id} ${result.status} in ${result.duration_s}s.`;
+        await next({ ...progress, services, checks: [...progress.checks, result] }, text);
+        return;
+      }
+
+      const tools = await currentTools(cloneDir);
+      await next(progress, "", {
+        head: progress.head,
+        setup: progress.setup,
+        checks: progress.checks,
+        tools,
+      });
     },
 
     // Send the outcome back and wait for the next turn.
@@ -330,6 +470,7 @@ export const AgentWorkflow = defineTask<
           hooks: collected.hooks,
           commit: collected.commit,
           inbound,
+          repo: collected.repo,
         },
       );
       await runtime.commit(

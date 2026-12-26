@@ -4,9 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import {
@@ -19,6 +19,7 @@ import { DpiClient } from "../../dpi-sdk/src/client.js";
 import type { WireEntry } from "../../dpi-sdk/src/api.js";
 import type { TurnPlan, TurnReport } from "../src/wips/contract.js";
 import { materializeTurn } from "../src/wips/workspace.js";
+import { listTree, scopeHash } from "../src/wips/repo-checks.js";
 import { blockedBash } from "../src/wips/turn-hooks.js";
 import {
   bootServer,
@@ -1045,5 +1046,182 @@ test("the workflow writes a step entry for every phase of a turn", async () => {
     await wips.stop();
     await server.stop();
     await t.cleanup();
+  }
+});
+
+// ---------------------------------------------------------------- goal 07: repo checks in the clone
+
+/** A fake mise for the backend: records every call, answers `run <task>` by task name and `ls`. */
+const FAKE_MISE_FOR_CHECKS = (calls: string) => `#!/bin/sh
+echo "$*" >> "${calls}"
+if [ "$3" = "ls" ]; then
+  echo '{"go":[{"version":"1.26.4","requested_version":"1.26","source":{"path":"/w/mise.toml"}}]}'
+  exit 0
+fi
+case "$4" in
+  wips:setup) echo "synced" ;;
+  wips:services) echo "services up" ;;
+  wips:check:test) echo "1 passed" ;;
+  wips:check:lint) echo "E501 line too long"; exit 1 ;;
+  wips:check:slow) sleep 3; echo "slow passed" ;;
+  *) echo "unexpected task $4"; exit 9 ;;
+esac
+`;
+
+/**
+ * A workspace with a nested clone `demo/` (docs/, src/, uv.lock), a backend whose `MISE_BIN` is the
+ * fake above, and a stub WIPS. `ran(task)` counts the fake's `run <task>` calls.
+ */
+async function checksFixture() {
+  const t = await tempStore();
+  const bin = join(t.root, "bin", "mise");
+  const calls = join(t.root, "mise-calls.txt");
+  await mkdir(dirname(bin), { recursive: true });
+  await writeFile(bin, FAKE_MISE_FOR_CHECKS(calls));
+  await chmod(bin, 0o755);
+  const previous = process.env.MISE_BIN;
+  process.env.MISE_BIN = bin; // the backend child inherits it
+  const token = newToken();
+  const server = await bootServer({ home: join(t.root, "home"), startDirs: t.work, token });
+  const wips = new StubWips();
+  const wipsUrl = await wips.start();
+  const workspace = await gitWorkspace(t.root);
+  await writeFile(join(workspace, ".gitignore"), "out/\ndemo/\n");
+  await shell("git", ["-C", workspace, "commit", "-qam", "ignore the clone"]);
+  const clone = join(workspace, "demo");
+  const cg = (...args: string[]) => shell("git", ["-C", clone, ...args]);
+  await mkdir(join(clone, "docs"), { recursive: true });
+  await mkdir(join(clone, "src"), { recursive: true });
+  await shell("git", ["init", "-q", "-b", "main", clone]);
+  await cg("config", "user.email", "t@example.com");
+  await cg("config", "user.name", "T");
+  await writeFile(join(clone, "docs", "a.md"), "# docs\n");
+  await writeFile(join(clone, "src", "a.py"), "x = 1\n");
+  await writeFile(join(clone, "uv.lock"), "1\n");
+  await cg("add", "-A");
+  await cg("commit", "-qm", "base");
+  const client = new DpiClient(server.base, token);
+  const ran = async (task: string) => {
+    const text = existsSync(calls) ? await readFile(calls, "utf8") : "";
+    return text.split("\n").filter((c) => c.endsWith(`run ${task}`)).length;
+  };
+  const cleanup = async () => {
+    if (previous === undefined) delete process.env.MISE_BIN;
+    else process.env.MISE_BIN = previous;
+    await wips.stop();
+    await server.stop();
+    await t.cleanup();
+  };
+  return { server, wips, wipsUrl, workspace, clone, cg, client, ran, cleanup };
+}
+
+/** The agent's command that changes code and the lockfile in the clone, then commits both repos. */
+const CODE_TURN = (turn: number) =>
+  `!cd demo && echo "x = ${turn + 1}" > src/a.py && echo ${turn + 1} > uv.lock && git add -A && git commit -qm code && cd .. && echo more >> turns/${turn}/in/note.md && git add -A && git commit -qm "turn ${turn}: replies"`;
+
+test("a turn that moves the clone runs its checks, skips green ones and records tool versions", async () => {
+  const f = await checksFixture();
+  const { wips, wipsUrl, workspace, clone, cg, client } = f;
+  try {
+    const docs = { paths: ["docs/**"], globs: [], command: "just docs" };
+    const greenDocs = scopeHash(await listTree(clone), docs);
+    const repo = {
+      clone: "demo",
+      tooling_version: "sha256:test",
+      setup: { task: "wips:setup", paths: ["uv.lock"], timeout_s: 30 },
+      checks: [
+        { id: "docs", task: "wips:check:docs", ...docs, timeout_s: 30, needs_services: false, green: [greenDocs] },
+        { id: "test", task: "wips:check:test", command: "just test", paths: ["**"], globs: ["**/*.py"], timeout_s: 30, needs_services: true, green: [] },
+        { id: "lint", task: "wips:check:lint", command: "just lint", paths: ["**"], globs: [], timeout_s: 30, needs_services: true, green: [] },
+      ],
+    };
+
+    const session = await client.createSession({ name: "WIPS checks", cwd: workspace, model: faux });
+    const main = client.agent(session.id, "main");
+    const { taskId } = await main.startWipsJob({ wipsUrl, session: "wip-checks" });
+    await until(async () => parkedInAwaitWake(await where(client, session.id, taskId)), 5000, "await_wake");
+
+    // Turn 1: the agent changes code and the lockfile in the clone, then commits both repos.
+    wips.plans.set(1, {
+      action: "turn",
+      prompt: CODE_TURN(1),
+      files: [{ path: "note.md", content: "n\n" }],
+      repo,
+    });
+    await client.session(session.id).signal(taskId, { kind: "wips.wake", key: "turn-1", value: { reason: "checks", eventRefs: [] } });
+    await until(async () => wips.reportOf(1) !== undefined, 30000, "the turn 1 report");
+
+    const result = wips.reportOf(1)!.repo!;
+    assert.equal(result.head, (await cg("rev-parse", "HEAD")).stdout.trim(), "the clone's new HEAD");
+    assert.equal(result.setup?.status, "passed", "uv.lock changed, so setup ran");
+    assert.deepEqual(
+      result.checks.map((c) => [c.id, c.status]),
+      [["docs", "skipped"], ["test", "passed"], ["lint", "failed"]],
+    );
+    const lint = result.checks[2];
+    assert.equal(lint.exit_code, 1);
+    assert.match(lint.tail, /E501/);
+    assert.match(await readFile(join(workspace, lint.log), "utf8"), /E501/, "the full log is in out/checks/");
+    const testCheck = repo.checks[1];
+    assert.equal(result.checks[1].scope_hash, scopeHash(await listTree(clone), testCheck), "the job hashed HEAD");
+    assert.deepEqual(result.tools, [{ tool: "go", version: "1.26.4", requested: "1.26", source: "/w/mise.toml" }]);
+    assert.equal(await f.ran("wips:services"), 1, "services run once per turn");
+    assert.equal(await f.ran("wips:check:docs"), 0, "the green check did not run");
+
+    // Turn 2: only the workspace changes, so the clone did not move: no setup, no checks, still the tools.
+    wips.plans.set(2, {
+      action: "turn",
+      prompt: `!echo again >> turns/2/in/note.md && git add -A && git commit -qm "turn 2: replies"`,
+      files: [{ path: "note.md", content: "n\n" }],
+      repo,
+    });
+    await client.session(session.id).signal(taskId, { kind: "wips.wake", key: "turn-2", value: { reason: "checks", eventRefs: [] } });
+    await until(async () => wips.reportOf(2) !== undefined, 30000, "the turn 2 report");
+    const second = wips.reportOf(2)!.repo!;
+    assert.equal(second.head, result.head);
+    assert.equal(second.setup, null);
+    assert.deepEqual(second.checks, []);
+    assert.equal(second.tools.length, 1);
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("a restart during the checks phase repeats only the check that was running", async () => {
+  const f = await checksFixture();
+  const { server, wips, wipsUrl, workspace, client } = f;
+  try {
+    const session = await client.createSession({ name: "WIPS checks restart", cwd: workspace, model: faux });
+    const main = client.agent(session.id, "main");
+    const { taskId } = await main.startWipsJob({ wipsUrl, session: "wip-checks-restart" });
+    await until(async () => parkedInAwaitWake(await where(client, session.id, taskId)), 5000, "await_wake");
+    const check = (id: string) => ({
+      id,
+      task: `wips:check:${id}`,
+      command: `just ${id}`,
+      paths: ["**"],
+      globs: [],
+      timeout_s: 30,
+      needs_services: false,
+      green: [],
+    });
+    wips.plans.set(1, {
+      action: "turn",
+      prompt: CODE_TURN(1),
+      files: [{ path: "note.md", content: "n\n" }],
+      repo: { clone: "demo", tooling_version: "sha256:test", checks: [check("test"), check("slow")] },
+    });
+    await client.session(session.id).signal(taskId, { kind: "wips.wake", key: "turn-1", value: { reason: "restart", eventRefs: [] } });
+    await until(async () => (await f.ran("wips:check:slow")) === 1, 30000, "the slow check started");
+    await server.stop("SIGKILL");
+    await server.start();
+    await until(async () => wips.reportOf(1) !== undefined, 30000, "the turn 1 report after the restart");
+
+    const result = wips.reportOf(1)!.repo!;
+    assert.deepEqual(result.checks.map((c) => [c.id, c.status]), [["test", "passed"], ["slow", "passed"]]);
+    assert.equal(await f.ran("wips:check:test"), 1, "the finished check was checkpointed");
+    assert.equal(await f.ran("wips:check:slow"), 2, "the interrupted check ran again");
+  } finally {
+    await f.cleanup();
   }
 });
