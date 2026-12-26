@@ -8,7 +8,8 @@
 //                 submission's `SubmissionSettled` signal
 //   collect       re-runs the workspace hooks from the inbound commit, reads out/events/turn-{N}.json
 //                 and decides the turn's status
-//   checks        for a plan with a PR clone: re-runs setup when a setup path changed, runs each planned
+//   checks        for a plan with a PR clone: re-runs setup when a setup path changed since the last
+//                 successful setup (retried, and a final failure skips the checks), runs each planned
 //                 check unless its scope hash is green, and records the resolved tool versions. One
 //                 unit per run of the phase, so a restart repeats at most one check
 //   report        sends the turn's outcome back to WIPS and waits for the next turn
@@ -29,18 +30,21 @@ import {
   WipsClient,
   type CheckResult,
   type CommandResult,
+  type SetupResult,
   type RepoPlan,
   type RepoResult,
   type TurnReport,
 } from "./contract.js";
 import {
-  anyMatch,
-  changedPaths,
-  currentTools,
+  currentBinaries,
   listTree,
   logName,
+  recordSetup,
   runMiseTask,
+  runSetup,
   scopeHash,
+  setupBase,
+  setupNeeded,
 } from "./repo-checks.js";
 import { Wake } from "./signals.js";
 import {
@@ -78,7 +82,7 @@ type RepoProgress = {
   /** Run checks: the turn was answered and moved the clone's HEAD. */
   run: boolean;
   hashes: Record<string, string>;
-  setup?: CommandResult | null;
+  setup?: SetupResult | null;
   services?: CommandResult;
   checks: CheckResult[];
 };
@@ -229,6 +233,9 @@ export const AgentWorkflow = defineTask<
         inbound = result.inbound;
         // The clone's HEAD before the agent runs: checks run only when the turn moved it.
         if (repo) cloneInbound = await gitHead(join(task.input.workspaceDir, repo.clone));
+        // The spawner's prepare installed dependencies at the clone's first HEAD: the first base for setup.
+        if (cloneInbound && !(await setupBase(task.input.workspaceDir)))
+          await recordSetup(task.input.workspaceDir, cloneInbound);
       }
       await runtime.commit(
         async (tx) => {
@@ -398,22 +405,30 @@ export const AgentWorkflow = defineTask<
       }
 
       if (progress.setup === undefined) {
-        let setup: CommandResult | null = null;
-        if (progress.run && repo!.setup && cloneInbound) {
-          const changed = await changedPaths(cloneDir, cloneInbound, progress.head);
-          if (anyMatch(changed, repo!.setup.paths))
-            setup = await runMiseTask({
-              workspaceDir,
-              task: repo!.setup.task,
-              timeoutS: repo!.setup.timeout_s,
-              log: logName(turn, "setup"),
-            });
+        let setup: SetupResult | null = null;
+        // Diff from the last successful setup, not from this turn's start, so a failed setup runs again
+        // next turn even when that turn does not touch the lockfile.
+        const base = (await setupBase(workspaceDir)) ?? cloneInbound;
+        if (progress.run && repo!.setup && base && (await setupNeeded(cloneDir, base, progress.head, repo!.setup.paths))) {
+          setup = await runSetup({
+            workspaceDir,
+            task: repo!.setup.task,
+            timeoutS: repo!.setup.timeout_s,
+            log: logName(turn, "setup"),
+          });
+          if (setup.status === "passed") await recordSetup(workspaceDir, progress.head);
         }
-        await next({ ...progress, setup }, setup ? `Turn ${turn}: setup ${setup.status} in ${setup.duration_s}s.` : "");
+        let text = "";
+        if (setup?.status === "passed") text = `Turn ${turn}: setup passed in ${setup.duration_s}s.`;
+        else if (setup)
+          text = `Turn ${turn}: setup ${setup.status} after ${setup.attempts} attempt(s); the checks do not run.`;
+        await next({ ...progress, setup }, text);
         return;
       }
 
-      const pending = progress.run ? repo!.checks[progress.checks.length] : undefined;
+      // A failed setup leaves stale dependencies: checks could pass on them, so none run.
+      const setupFailed = progress.setup !== null && progress.setup.status !== "passed";
+      const pending = progress.run && !setupFailed ? repo!.checks[progress.checks.length] : undefined;
       if (pending) {
         const hash = progress.hashes[pending.id];
         let services = progress.services;
@@ -445,7 +460,7 @@ export const AgentWorkflow = defineTask<
         return;
       }
 
-      const tools = await currentTools(cloneDir);
+      const tools = await currentBinaries(cloneDir);
       await next(progress, "", {
         head: progress.head,
         setup: progress.setup,

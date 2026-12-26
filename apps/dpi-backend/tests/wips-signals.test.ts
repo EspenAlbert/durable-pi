@@ -1052,14 +1052,14 @@ test("the workflow writes a step entry for every phase of a turn", async () => {
 // ---------------------------------------------------------------- goal 07: repo checks in the clone
 
 /** A fake mise for the backend: records every call, answers `run <task>` by task name and `ls`. */
-const FAKE_MISE_FOR_CHECKS = (calls: string) => `#!/bin/sh
+const FAKE_MISE_FOR_CHECKS = (calls: string, failSetup: string) => `#!/bin/sh
 echo "$*" >> "${calls}"
 if [ "$3" = "ls" ]; then
   echo '{"go":[{"version":"1.26.4","requested_version":"1.26","source":{"path":"/w/mise.toml"}}]}'
   exit 0
 fi
 case "$4" in
-  wips:setup) echo "synced" ;;
+  wips:setup) [ -f "${failSetup}" ] && { echo "error: 500 Internal Server Error"; exit 1; }; echo "synced" ;;
   wips:services) echo "services up" ;;
   wips:check:test) echo "1 passed" ;;
   wips:check:lint) echo "E501 line too long"; exit 1 ;;
@@ -1070,17 +1070,21 @@ esac
 
 /**
  * A workspace with a nested clone `demo/` (docs/, src/, uv.lock), a backend whose `MISE_BIN` is the
- * fake above, and a stub WIPS. `ran(task)` counts the fake's `run <task>` calls.
+ * fake above, and a stub WIPS. `ran(task)` counts the fake's `run <task>` calls. Setup fails while
+ * the file `failSetup` exists; the backend waits no time between setup attempts.
  */
 async function checksFixture() {
   const t = await tempStore();
   const bin = join(t.root, "bin", "mise");
   const calls = join(t.root, "mise-calls.txt");
+  const failSetup = join(t.root, "fail-setup");
   await mkdir(dirname(bin), { recursive: true });
-  await writeFile(bin, FAKE_MISE_FOR_CHECKS(calls));
+  await writeFile(bin, FAKE_MISE_FOR_CHECKS(calls, failSetup));
   await chmod(bin, 0o755);
   const previous = process.env.MISE_BIN;
-  process.env.MISE_BIN = bin; // the backend child inherits it
+  const previousDelay = process.env.WIPS_SETUP_RETRY_DELAY_MS;
+  process.env.MISE_BIN = bin; // the backend child inherits both
+  process.env.WIPS_SETUP_RETRY_DELAY_MS = "0";
   const token = newToken();
   const server = await bootServer({ home: join(t.root, "home"), startDirs: t.work, token });
   const wips = new StubWips();
@@ -1108,11 +1112,13 @@ async function checksFixture() {
   const cleanup = async () => {
     if (previous === undefined) delete process.env.MISE_BIN;
     else process.env.MISE_BIN = previous;
+    if (previousDelay === undefined) delete process.env.WIPS_SETUP_RETRY_DELAY_MS;
+    else process.env.WIPS_SETUP_RETRY_DELAY_MS = previousDelay;
     await wips.stop();
     await server.stop();
     await t.cleanup();
   };
-  return { server, wips, wipsUrl, workspace, clone, cg, client, ran, cleanup };
+  return { server, wips, wipsUrl, workspace, clone, cg, client, ran, failSetup, cleanup };
 }
 
 /** The agent's command that changes code and the lockfile in the clone, then commits both repos. */
@@ -1127,7 +1133,7 @@ test("a turn that moves the clone runs its checks, skips green ones and records 
     const greenDocs = scopeHash(await listTree(clone), docs);
     const repo = {
       clone: "demo",
-      tooling_version: "sha256:test",
+      kit_version: "sha256:test",
       setup: { task: "wips:setup", paths: ["uv.lock"], timeout_s: 30 },
       checks: [
         { id: "docs", task: "wips:check:docs", ...docs, timeout_s: 30, needs_services: false, green: [greenDocs] },
@@ -1209,7 +1215,7 @@ test("a restart during the checks phase repeats only the check that was running"
       action: "turn",
       prompt: CODE_TURN(1),
       files: [{ path: "note.md", content: "n\n" }],
-      repo: { clone: "demo", tooling_version: "sha256:test", checks: [check("test"), check("slow")] },
+      repo: { clone: "demo", kit_version: "sha256:test", checks: [check("test"), check("slow")] },
     });
     await client.session(session.id).signal(taskId, { kind: "wips.wake", key: "turn-1", value: { reason: "restart", eventRefs: [] } });
     await until(async () => (await f.ran("wips:check:slow")) === 1, 30000, "the slow check started");
@@ -1221,6 +1227,56 @@ test("a restart during the checks phase repeats only the check that was running"
     assert.deepEqual(result.checks.map((c) => [c.id, c.status]), [["test", "passed"], ["slow", "passed"]]);
     assert.equal(await f.ran("wips:check:test"), 1, "the finished check was checkpointed");
     assert.equal(await f.ran("wips:check:slow"), 2, "the interrupted check ran again");
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("a failed setup skips the checks, and the next turn retries it without a lockfile change", async () => {
+  const f = await checksFixture();
+  const { wips, wipsUrl, workspace, client } = f;
+  try {
+    const session = await client.createSession({ name: "WIPS setup", cwd: workspace, model: faux });
+    const main = client.agent(session.id, "main");
+    const { taskId } = await main.startWipsJob({ wipsUrl, session: "wip-setup" });
+    await until(async () => parkedInAwaitWake(await where(client, session.id, taskId)), 5000, "await_wake");
+    const repo = {
+      clone: "demo",
+      kit_version: "sha256:test",
+      setup: { task: "wips:setup", paths: ["uv.lock"], timeout_s: 30 },
+      checks: [
+        { id: "test", task: "wips:check:test", command: "just test", paths: ["**"], globs: [], timeout_s: 30, needs_services: false, green: [] },
+      ],
+    };
+    const srcOnly = (turn: number) =>
+      `!cd demo && echo "y = ${turn}" >> src/a.py && git add -A && git commit -qm more && cd .. && echo more >> turns/${turn}/in/note.md && git add -A && git commit -qm "turn ${turn}: replies"`;
+    const runTurn = async (turn: number, prompt: string) => {
+      wips.plans.set(turn, { action: "turn", prompt, files: [{ path: "note.md", content: "n\n" }], repo });
+      await client.session(session.id).signal(taskId, { kind: "wips.wake", key: `turn-${turn}`, value: { reason: "setup", eventRefs: [] } });
+      await until(async () => wips.reportOf(turn) !== undefined, 30000, `the turn ${turn} report`);
+      return wips.reportOf(turn)!.repo!;
+    };
+
+    // Turn 1 changes uv.lock while the registry answers 500: three attempts, then no checks.
+    await writeFile(f.failSetup, "");
+    const first = await runTurn(1, CODE_TURN(1));
+    assert.equal(first.setup?.status, "failed");
+    assert.equal(first.setup?.attempts, 3);
+    assert.match(first.setup?.tail ?? "", /500 Internal Server Error/);
+    assert.deepEqual(first.checks, [], "no check runs on stale dependencies");
+    assert.equal(await f.ran("wips:check:test"), 0);
+
+    // Turn 2 touches only src/, yet setup runs again: its base is still the last successful setup.
+    await rm(f.failSetup);
+    const second = await runTurn(2, srcOnly(2));
+    assert.equal(second.setup?.status, "passed");
+    assert.equal(second.setup?.attempts, 1);
+    assert.deepEqual(second.checks.map((c) => c.status), ["passed"]);
+
+    // Turn 3 touches only src/ again, and setup is now up to date.
+    const third = await runTurn(3, srcOnly(3));
+    assert.equal(third.setup, null);
+    assert.equal(await f.ran("wips:setup"), 4, "three failed attempts and one success");
   } finally {
     await f.cleanup();
   }

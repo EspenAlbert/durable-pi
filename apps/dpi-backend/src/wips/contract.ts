@@ -17,7 +17,7 @@ export type TurnReport = Schemas["TurnReport"];
 export type ReportAck = Schemas["ReportAck"];
 /** A `prek run` result as the report carries it. */
 export type HooksResult = Schemas["HooksResult"];
-/** The PR clone part of a plan: clone dir, `tooling_version`, setup trigger, and checks. */
+/** The PR clone part of a plan: clone dir, `kit_version`, setup trigger, and checks. */
 export type RepoPlan = Schemas["RepoPlan"];
 /** One repo check to run unless a green scope hash matches. */
 export type PlannedCheck = Schemas["PlannedCheck"];
@@ -25,12 +25,14 @@ export type PlannedCheck = Schemas["PlannedCheck"];
 export type PlannedSetup = Schemas["PlannedSetup"];
 /** The PR clone part of a report: HEAD, setup and check results, resolved tool versions. */
 export type RepoResult = Schemas["RepoResult"];
-/** One `mise run` by the job. */
-export type CommandResult = Schemas["CommandResult"];
+/** The dependency install's result, with how many attempts it took. */
+export type SetupResult = Schemas["SetupResult"];
+/** One `mise run` by the job. The spec only has its subclasses, so it is derived here. */
+export type CommandResult = Omit<SetupResult, "attempts">;
 /** A check's result with its scope hash. */
 export type CheckResult = Schemas["CheckResult"];
 /** One resolved tool from `mise ls --current --json`. */
-export type ToolVersion = Schemas["ToolVersion"];
+export type BinaryVersion = Schemas["BinaryVersion"];
 
 /** The WIPS routes the job calls: a turn plan in, a report out. */
 export class WipsClient {

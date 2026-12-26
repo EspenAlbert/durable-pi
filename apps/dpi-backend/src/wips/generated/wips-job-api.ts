@@ -72,34 +72,6 @@ export interface components {
             tail: string;
         };
         /**
-         * CommandResult
-         * @description One `mise run` by the job. `skipped` means a green record matched; the command did not run.
-         */
-        CommandResult: {
-            /**
-             * Duration S
-             * @default 0
-             */
-            duration_s: number;
-            /** Exit Code */
-            exit_code?: number | null;
-            /**
-             * Log
-             * @default
-             */
-            log: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "passed" | "failed" | "timed_out" | "skipped";
-            /**
-             * Tail
-             * @default
-             */
-            tail: string;
-        };
-        /**
          * ErrorBody
          * @description Every error a WIPS route returns (D23: always a JSON object).
          */
@@ -213,7 +185,7 @@ export interface components {
             checks: components["schemas"]["CheckResult"][];
             /** Head */
             head: string;
-            setup?: components["schemas"]["CommandResult"] | null;
+            setup?: components["schemas"]["SetupResult"] | null;
             /**
              * Tools
              * @default []
@@ -247,6 +219,39 @@ export interface components {
             status: "accepted" | "recorded" | "duplicate";
             /** Turn */
             turn: number;
+        };
+        /**
+         * SetupResult
+         * @description The dependency install. A failure is retried up to 3 attempts; a timeout is not.
+         */
+        SetupResult: {
+            /**
+             * Attempts
+             * @default 1
+             */
+            attempts: number;
+            /**
+             * Duration S
+             * @default 0
+             */
+            duration_s: number;
+            /** Exit Code */
+            exit_code?: number | null;
+            /**
+             * Log
+             * @default
+             */
+            log: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "passed" | "failed" | "timed_out" | "skipped";
+            /**
+             * Tail
+             * @default
+             */
+            tail: string;
         };
         /**
          * ToolVersion
@@ -338,7 +343,6 @@ export interface components {
     pathItems: never;
 }
 export type SchemaCheckResult = components['schemas']['CheckResult'];
-export type SchemaCommandResult = components['schemas']['CommandResult'];
 export type SchemaErrorBody = components['schemas']['ErrorBody'];
 export type SchemaFileSpec = components['schemas']['FileSpec'];
 export type SchemaHttpValidationError = components['schemas']['HTTPValidationError'];
@@ -348,6 +352,7 @@ export type SchemaPlannedSetup = components['schemas']['PlannedSetup'];
 export type SchemaRepoPlan = components['schemas']['RepoPlan'];
 export type SchemaRepoResult = components['schemas']['RepoResult'];
 export type SchemaReportAck = components['schemas']['ReportAck'];
+export type SchemaSetupResult = components['schemas']['SetupResult'];
 export type SchemaToolVersion = components['schemas']['ToolVersion'];
 export type SchemaTurnPlan = components['schemas']['TurnPlan'];
 export type SchemaTurnReport = components['schemas']['TurnReport'];

@@ -13,8 +13,12 @@ import {
   globToRegExp,
   listTree,
   parseMiseLs,
+  recordSetup,
   runMiseTask,
+  runSetup,
   scopeHash,
+  setupBase,
+  setupNeeded,
 } from "../src/wips/repo-checks.js";
 
 const shell = promisify(execFile);
@@ -138,12 +142,12 @@ test("setup re-runs only when a changed path matches its globs", async () => {
 
 test("mise ls --current --json becomes one tool version per entry", () => {
   const json = JSON.stringify({
-    uv: [{ version: "0.14.0", requested_version: "0.14.0", source: { path: "/b/agent-tools.toml" } }],
+    uv: [{ version: "0.14.0", requested_version: "0.14.0", source: { path: "/b/agent-binaries.toml" } }],
     go: [{ version: "1.26.4", requested_version: "1.26", source: { path: "/w/mise.toml" } }],
   });
   assert.deepEqual(parseMiseLs(json), [
     { tool: "go", version: "1.26.4", requested: "1.26", source: "/w/mise.toml" },
-    { tool: "uv", version: "0.14.0", requested: "0.14.0", source: "/b/agent-tools.toml" },
+    { tool: "uv", version: "0.14.0", requested: "0.14.0", source: "/b/agent-binaries.toml" },
   ]);
 });
 
@@ -154,6 +158,11 @@ case "$task" in
   pass) echo "all good"; exit 0 ;;
   fail) echo "line 1"; echo "boom" >&2; exit 3 ;;
   slow) echo "starting"; sleep 30 & wait ;;
+  flaky)
+    # Fails with a 500 until its second run; the counter lives in the -C directory.
+    n=$(cat "$2/count" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$2/count"
+    [ "$n" -ge 2 ] && { echo "installed"; exit 0; }
+    echo "error: 500 Internal Server Error"; exit 1 ;;
 esac
 exit 9
 `;
@@ -214,5 +223,72 @@ test("a missing mise binary reports failed, not a crash", async () => {
     if (previous === undefined) delete process.env.MISE_BIN;
     else process.env.MISE_BIN = previous;
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("setup retries a flaky failure and reports the attempts", async () => {
+  await withFakeMise(async (dir) => {
+    const result = await runSetup({ workspaceDir: dir, task: "flaky", timeoutS: 10, log: "out/checks/setup.log" }, 3, 0);
+    assert.equal(result.status, "passed");
+    assert.equal(result.attempts, 2);
+    const log = await readFile(join(dir, "out/checks/setup.log"), "utf8");
+    assert.match(log, /attempt 1 of 3[\s\S]*500 Internal Server Error[\s\S]*attempt 2 of 3[\s\S]*installed/, "one log, both attempts");
+  });
+});
+
+test("setup gives up after three failed attempts", async () => {
+  await withFakeMise(async (dir) => {
+    const result = await runSetup({ workspaceDir: dir, task: "fail", timeoutS: 10, log: "out/checks/setup.log" }, 3, 0);
+    assert.equal(result.status, "failed");
+    assert.equal(result.attempts, 3);
+    assert.match(result.tail, /attempt 3 of 3/);
+  });
+});
+
+test("setup does not retry a timeout", async () => {
+  await withFakeMise(async (dir) => {
+    const result = await runSetup({ workspaceDir: dir, task: "slow", timeoutS: 1, log: "out/checks/setup.log" }, 3, 0);
+    assert.equal(result.status, "timed_out");
+    assert.equal(result.attempts, 1);
+  });
+});
+
+test("setup does not retry a missing mise binary", async () => {
+  const previous = process.env.MISE_BIN;
+  process.env.MISE_BIN = "/nonexistent/mise";
+  const dir = await mkdtemp(join(tmpdir(), "dpi-mise-"));
+  try {
+    const result = await runSetup({ workspaceDir: dir, task: "pass", timeoutS: 5, log: "out/x.log" }, 3, 0);
+    assert.equal(result.attempts, 1);
+  } finally {
+    if (previous === undefined) delete process.env.MISE_BIN;
+    else process.env.MISE_BIN = previous;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("the setup base is the last recorded sha", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "dpi-setup-"));
+  try {
+    assert.equal(await setupBase(dir), undefined);
+    await recordSetup(dir, "abc123");
+    assert.equal(await setupBase(dir), "abc123");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("setup is needed when a matching path changed since the base, or the base is unknown", async () => {
+  const r = await repo();
+  try {
+    const base = await r.commit({ "uv.lock": "1\n" }, "base");
+    const docs = await r.commit({ "README.md": "x\n" }, "docs");
+    const lock = await r.commit({ "uv.lock": "2\n" }, "lock");
+    assert.equal(await setupNeeded(r.root, base, base, ["uv.lock"]), false, "same sha");
+    assert.equal(await setupNeeded(r.root, base, docs, ["uv.lock"]), false, "only docs changed");
+    assert.equal(await setupNeeded(r.root, base, lock, ["uv.lock"]), true, "the lockfile changed since the base");
+    assert.equal(await setupNeeded(r.root, "0".repeat(40), lock, ["uv.lock"]), true, "an unknown base");
+  } finally {
+    await r.cleanup();
   }
 });

@@ -56,52 +56,6 @@
         "title": "CheckResult",
         "type": "object"
       },
-      "CommandResult": {
-        "description": "One `mise run` by the job. `skipped` means a green record matched; the command did not run.",
-        "properties": {
-          "duration_s": {
-            "default": 0,
-            "title": "Duration S",
-            "type": "number"
-          },
-          "exit_code": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Exit Code"
-          },
-          "log": {
-            "default": "",
-            "title": "Log",
-            "type": "string"
-          },
-          "status": {
-            "enum": [
-              "passed",
-              "failed",
-              "timed_out",
-              "skipped"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "tail": {
-            "default": "",
-            "title": "Tail",
-            "type": "string"
-          }
-        },
-        "required": [
-          "status"
-        ],
-        "title": "CommandResult",
-        "type": "object"
-      },
       "ErrorBody": {
         "description": "Every error a WIPS route returns (D23: always a JSON object).",
         "properties": {
@@ -313,7 +267,7 @@
           "setup": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/CommandResult"
+                "$ref": "#/components/schemas/SetupResult"
               },
               {
                 "type": "null"
@@ -372,6 +326,57 @@
           "turn"
         ],
         "title": "ReportAck",
+        "type": "object"
+      },
+      "SetupResult": {
+        "description": "The dependency install. A failure is retried up to 3 attempts; a timeout is not.",
+        "properties": {
+          "attempts": {
+            "default": 1,
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "duration_s": {
+            "default": 0,
+            "title": "Duration S",
+            "type": "number"
+          },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Code"
+          },
+          "log": {
+            "default": "",
+            "title": "Log",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "passed",
+              "failed",
+              "timed_out",
+              "skipped"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tail": {
+            "default": "",
+            "title": "Tail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "SetupResult",
         "type": "object"
       },
       "ToolVersion": {

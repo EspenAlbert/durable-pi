@@ -5,17 +5,19 @@
 //   scopeHash     sha256 over the entries a check covers, plus its command
 //   changedPaths  the paths a turn changed in the clone, for the setup trigger
 //   runMiseTask   `mise -C <workspace> run <task>` with a timeout, the full output in a log file
-//   currentTools  `mise ls --current --json` in the clone
+//   runSetup      runMiseTask for the dependency install, retried on failure (flaky downloads)
+//   setupBase     the clone sha of the last successful setup, kept in out/checks/setup-head
+//   currentBinaries  `mise ls --current --json` in the clone
 //
 // The scope hash is specified in WIPS's CONTRIBUTING ("Repo checks in the contract"); the glob
 // semantics match Python's `PurePosixPath.full_match`, which the spawner uses for the same globs.
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createWriteStream } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
-import type { CommandResult, PlannedCheck, ToolVersion } from "./contract.js";
+import type { CommandResult, PlannedCheck, SetupResult, BinaryVersion } from "./contract.js";
 import { runCommand } from "./workspace.js";
 
 const execFileAsync = promisify(execFile);
@@ -112,6 +114,10 @@ export type TaskRun = {
   timeoutS: number;
   /** Workspace-relative, reported as is. */
   log: string;
+  /** Append to the log instead of replacing it, for a retry. */
+  append?: boolean;
+  /** A first line for the log, for example which attempt this is. */
+  header?: string;
 };
 
 /**
@@ -121,13 +127,14 @@ export type TaskRun = {
 export async function runMiseTask(run: TaskRun): Promise<CommandResult> {
   const logPath = join(run.workspaceDir, run.log);
   await mkdir(dirname(logPath), { recursive: true });
-  const log = createWriteStream(logPath);
+  const log = createWriteStream(logPath, { flags: run.append ? "a" : "w" });
   const started = Date.now();
   let tail = "";
   const keep = (chunk: Buffer | string) => {
     log.write(chunk);
     tail = (tail + chunk.toString()).slice(-TAIL_MAX);
   };
+  if (run.header) keep(`${run.header}\n`);
   const outcome = await new Promise<{ code: number | null; timedOut: boolean; error?: string }>((resolve) => {
     let child;
     try {
@@ -174,10 +181,70 @@ export async function runMiseTask(run: TaskRun): Promise<CommandResult> {
   };
 }
 
+/** How often setup runs before the job gives up, and the base wait between attempts. */
+export const SETUP_ATTEMPTS = 3;
+const SETUP_RETRY_DELAY_MS = 10_000;
+
+const retryDelayMs = () => Number(process.env.WIPS_SETUP_RETRY_DELAY_MS ?? SETUP_RETRY_DELAY_MS);
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Run the dependency install, retrying a failure: downloads fail for reasons that pass (a GitHub
+ * hiccup, a 500 from a registry). A deterministic failure costs two more quick runs. A timeout or a
+ * missing mise binary (no exit code) is not retried. The waits grow linearly: 10 s, then 20 s.
+ */
+export async function runSetup(run: TaskRun, attempts = SETUP_ATTEMPTS, delayMs = retryDelayMs()): Promise<SetupResult> {
+  let duration = 0;
+  for (let attempt = 1; ; attempt++) {
+    const result = await runMiseTask({
+      ...run,
+      append: attempt > 1,
+      header: attempts > 1 ? `wips: ${run.task} attempt ${attempt} of ${attempts}` : undefined,
+    });
+    duration += result.duration_s;
+    const retryable = result.status === "failed" && result.exit_code !== null && result.exit_code !== undefined;
+    if (!retryable || attempt === attempts)
+      return { ...result, duration_s: Math.round(duration * 10) / 10, attempts: attempt };
+    await sleep(delayMs * attempt);
+  }
+}
+
+/** Where the job keeps the clone sha of the last successful setup (gitignored `out/`). */
+const setupHeadFile = (workspaceDir: string) => join(workspaceDir, "out", "checks", "setup-head");
+
+/** The clone sha of the last successful setup, undefined before the first turn recorded one. */
+export async function setupBase(workspaceDir: string): Promise<string | undefined> {
+  try {
+    return (await readFile(setupHeadFile(workspaceDir), "utf8")).trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Record a successful setup at a clone sha. */
+export async function recordSetup(workspaceDir: string, sha: string): Promise<void> {
+  const path = setupHeadFile(workspaceDir);
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, `${sha}\n`);
+}
+
+/**
+ * Whether setup must run: a path matching its globs changed since the last successful setup. A
+ * base the clone no longer has (history rewritten and pruned) counts as changed.
+ */
+export async function setupNeeded(cloneDir: string, base: string, head: string, globs: readonly string[]): Promise<boolean> {
+  if (base === head) return false;
+  try {
+    return anyMatch(await changedPaths(cloneDir, base, head), globs);
+  } catch {
+    return true;
+  }
+}
+
 type MiseLsEntry = { version?: string; requested_version?: string; source?: { path?: string } };
 
 /** Parse `mise ls --current --json`: one entry per tool and version, sorted by tool. */
-export function parseMiseLs(json: string): ToolVersion[] {
+export function parseMiseLs(json: string): BinaryVersion[] {
   const parsed = JSON.parse(json) as Record<string, MiseLsEntry[]>;
   return Object.keys(parsed)
     .sort()
@@ -192,7 +259,7 @@ export function parseMiseLs(json: string): ToolVersion[] {
 }
 
 /** The tool versions mise resolves in the clone. A mise failure gives an empty list, not a failed turn. */
-export async function currentTools(cloneDir: string): Promise<ToolVersion[]> {
+export async function currentBinaries(cloneDir: string): Promise<BinaryVersion[]> {
   try {
     // stdout only: mise prints warnings on stderr, which would break the JSON.
     const { stdout } = await execFileAsync(miseBin(), ["-C", cloneDir, "ls", "--current", "--json"], {
