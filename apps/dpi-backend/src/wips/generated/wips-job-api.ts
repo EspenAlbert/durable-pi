@@ -42,6 +42,26 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * BinaryVersion
+         * @description One line of `mise ls --current --json` for the clone.
+         */
+        BinaryVersion: {
+            /** Binary */
+            binary: string;
+            /**
+             * Requested
+             * @default
+             */
+            requested: string;
+            /**
+             * Source
+             * @default
+             */
+            source: string;
+            /** Version */
+            version: string;
+        };
         /** CheckResult */
         CheckResult: {
             /**
@@ -172,12 +192,17 @@ export interface components {
             checks: components["schemas"]["PlannedCheck"][];
             /** Clone */
             clone: string;
+            /** Kit Version */
+            kit_version: string;
             setup?: components["schemas"]["PlannedSetup"] | null;
-            /** Tooling Version */
-            tooling_version: string;
         };
         /** RepoResult */
         RepoResult: {
+            /**
+             * Binaries
+             * @default []
+             */
+            binaries: components["schemas"]["BinaryVersion"][];
             /**
              * Checks
              * @default []
@@ -186,11 +211,6 @@ export interface components {
             /** Head */
             head: string;
             setup?: components["schemas"]["SetupResult"] | null;
-            /**
-             * Tools
-             * @default []
-             */
-            tools: components["schemas"]["ToolVersion"][];
         };
         /**
          * ReportAck
@@ -252,26 +272,6 @@ export interface components {
              * @default
              */
             tail: string;
-        };
-        /**
-         * ToolVersion
-         * @description One line of `mise ls --current --json` for the clone.
-         */
-        ToolVersion: {
-            /**
-             * Requested
-             * @default
-             */
-            requested: string;
-            /**
-             * Source
-             * @default
-             */
-            source: string;
-            /** Tool */
-            tool: string;
-            /** Version */
-            version: string;
         };
         /** TurnPlan */
         TurnPlan: {
@@ -342,6 +342,7 @@ export interface components {
     headers: never;
     pathItems: never;
 }
+export type SchemaBinaryVersion = components['schemas']['BinaryVersion'];
 export type SchemaCheckResult = components['schemas']['CheckResult'];
 export type SchemaErrorBody = components['schemas']['ErrorBody'];
 export type SchemaFileSpec = components['schemas']['FileSpec'];
@@ -353,7 +354,6 @@ export type SchemaRepoPlan = components['schemas']['RepoPlan'];
 export type SchemaRepoResult = components['schemas']['RepoResult'];
 export type SchemaReportAck = components['schemas']['ReportAck'];
 export type SchemaSetupResult = components['schemas']['SetupResult'];
-export type SchemaToolVersion = components['schemas']['ToolVersion'];
 export type SchemaTurnPlan = components['schemas']['TurnPlan'];
 export type SchemaTurnReport = components['schemas']['TurnReport'];
 export type SchemaValidationError = components['schemas']['ValidationError'];

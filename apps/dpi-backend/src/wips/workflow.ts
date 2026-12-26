@@ -10,7 +10,7 @@
 //                 and decides the turn's status
 //   checks        for a plan with a PR clone: re-runs setup when a setup path changed since the last
 //                 successful setup (retried, and a final failure skips the checks), runs each planned
-//                 check unless its scope hash is green, and records the resolved tool versions. One
+//                 check unless its scope hash is green, and records the resolved binary versions. One
 //                 unit per run of the phase, so a restart repeats at most one check
 //   report        sends the turn's outcome back to WIPS and waits for the next turn
 //
@@ -460,12 +460,12 @@ export const AgentWorkflow = defineTask<
         return;
       }
 
-      const tools = await currentBinaries(cloneDir);
+      const binaries = await currentBinaries(cloneDir);
       await next(progress, "", {
         head: progress.head,
         setup: progress.setup,
         checks: progress.checks,
-        tools,
+        binaries,
       });
     },
 

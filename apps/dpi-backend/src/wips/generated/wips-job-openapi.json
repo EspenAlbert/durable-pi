@@ -1,6 +1,35 @@
 {
   "components": {
     "schemas": {
+      "BinaryVersion": {
+        "description": "One line of `mise ls --current --json` for the clone.",
+        "properties": {
+          "binary": {
+            "title": "Binary",
+            "type": "string"
+          },
+          "requested": {
+            "default": "",
+            "title": "Requested",
+            "type": "string"
+          },
+          "source": {
+            "default": "",
+            "title": "Source",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "binary",
+          "version"
+        ],
+        "title": "BinaryVersion",
+        "type": "object"
+      },
       "CheckResult": {
         "properties": {
           "duration_s": {
@@ -228,6 +257,10 @@
             "title": "Clone",
             "type": "string"
           },
+          "kit_version": {
+            "title": "Kit Version",
+            "type": "string"
+          },
           "setup": {
             "anyOf": [
               {
@@ -237,21 +270,25 @@
                 "type": "null"
               }
             ]
-          },
-          "tooling_version": {
-            "title": "Tooling Version",
-            "type": "string"
           }
         },
         "required": [
           "clone",
-          "tooling_version"
+          "kit_version"
         ],
         "title": "RepoPlan",
         "type": "object"
       },
       "RepoResult": {
         "properties": {
+          "binaries": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BinaryVersion"
+            },
+            "title": "Binaries",
+            "type": "array"
+          },
           "checks": {
             "default": [],
             "items": {
@@ -273,14 +310,6 @@
                 "type": "null"
               }
             ]
-          },
-          "tools": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/ToolVersion"
-            },
-            "title": "Tools",
-            "type": "array"
           }
         },
         "required": [
@@ -377,35 +406,6 @@
           "status"
         ],
         "title": "SetupResult",
-        "type": "object"
-      },
-      "ToolVersion": {
-        "description": "One line of `mise ls --current --json` for the clone.",
-        "properties": {
-          "requested": {
-            "default": "",
-            "title": "Requested",
-            "type": "string"
-          },
-          "source": {
-            "default": "",
-            "title": "Source",
-            "type": "string"
-          },
-          "tool": {
-            "title": "Tool",
-            "type": "string"
-          },
-          "version": {
-            "title": "Version",
-            "type": "string"
-          }
-        },
-        "required": [
-          "tool",
-          "version"
-        ],
-        "title": "ToolVersion",
         "type": "object"
       },
       "TurnPlan": {

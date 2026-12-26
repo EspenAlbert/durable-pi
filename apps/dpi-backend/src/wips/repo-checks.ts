@@ -1,5 +1,5 @@
 // The repo checks of a WIPS turn: plain functions on the PR clone the workflow's `checks` phase calls.
-// Every rule arrives in the plan (`RepoPlan`); nothing here knows a repo, a language, or a tool.
+// Every rule arrives in the plan (`RepoPlan`); nothing here knows a repo, a language, or a binary.
 //
 //   listTree      `git ls-tree -r HEAD` once per turn: path and object sha, sorted by path bytes
 //   scopeHash     sha256 over the entries a check covers, plus its command
@@ -17,7 +17,7 @@ import { createWriteStream } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
-import type { CommandResult, PlannedCheck, SetupResult, BinaryVersion } from "./contract.js";
+import type { BinaryVersion, CommandResult, PlannedCheck, SetupResult } from "./contract.js";
 import { runCommand } from "./workspace.js";
 
 const execFileAsync = promisify(execFile);
@@ -243,14 +243,14 @@ export async function setupNeeded(cloneDir: string, base: string, head: string, 
 
 type MiseLsEntry = { version?: string; requested_version?: string; source?: { path?: string } };
 
-/** Parse `mise ls --current --json`: one entry per tool and version, sorted by tool. */
+/** Parse `mise ls --current --json`: one entry per binary and version, sorted by name. */
 export function parseMiseLs(json: string): BinaryVersion[] {
   const parsed = JSON.parse(json) as Record<string, MiseLsEntry[]>;
   return Object.keys(parsed)
     .sort()
-    .flatMap((tool) =>
-      parsed[tool].map((e) => ({
-        tool,
+    .flatMap((binary) =>
+      parsed[binary].map((e) => ({
+        binary,
         version: e.version ?? "",
         requested: e.requested_version ?? "",
         source: e.source?.path ?? "",
@@ -258,7 +258,7 @@ export function parseMiseLs(json: string): BinaryVersion[] {
     );
 }
 
-/** The tool versions mise resolves in the clone. A mise failure gives an empty list, not a failed turn. */
+/** The binary versions mise resolves in the clone. A mise failure gives an empty list, not a failed turn. */
 export async function currentBinaries(cloneDir: string): Promise<BinaryVersion[]> {
   try {
     // stdout only: mise prints warnings on stderr, which would break the JSON.

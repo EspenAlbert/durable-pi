@@ -140,14 +140,14 @@ test("setup re-runs only when a changed path matches its globs", async () => {
   }
 });
 
-test("mise ls --current --json becomes one tool version per entry", () => {
+test("mise ls --current --json becomes one binary version per entry", () => {
   const json = JSON.stringify({
     uv: [{ version: "0.14.0", requested_version: "0.14.0", source: { path: "/b/agent-binaries.toml" } }],
     go: [{ version: "1.26.4", requested_version: "1.26", source: { path: "/w/mise.toml" } }],
   });
   assert.deepEqual(parseMiseLs(json), [
-    { tool: "go", version: "1.26.4", requested: "1.26", source: "/w/mise.toml" },
-    { tool: "uv", version: "0.14.0", requested: "0.14.0", source: "/b/agent-binaries.toml" },
+    { binary: "go", version: "1.26.4", requested: "1.26", source: "/w/mise.toml" },
+    { binary: "uv", version: "0.14.0", requested: "0.14.0", source: "/b/agent-binaries.toml" },
   ]);
 });
 

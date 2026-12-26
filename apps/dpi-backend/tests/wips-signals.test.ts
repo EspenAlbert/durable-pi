@@ -1125,7 +1125,7 @@ async function checksFixture() {
 const CODE_TURN = (turn: number) =>
   `!cd demo && echo "x = ${turn + 1}" > src/a.py && echo ${turn + 1} > uv.lock && git add -A && git commit -qm code && cd .. && echo more >> turns/${turn}/in/note.md && git add -A && git commit -qm "turn ${turn}: replies"`;
 
-test("a turn that moves the clone runs its checks, skips green ones and records tool versions", async () => {
+test("a turn that moves the clone runs its checks, skips green ones and records binary versions", async () => {
   const f = await checksFixture();
   const { wips, wipsUrl, workspace, clone, cg, client } = f;
   try {
@@ -1170,11 +1170,11 @@ test("a turn that moves the clone runs its checks, skips green ones and records 
     assert.match(await readFile(join(workspace, lint.log), "utf8"), /E501/, "the full log is in out/checks/");
     const testCheck = repo.checks[1];
     assert.equal(result.checks[1].scope_hash, scopeHash(await listTree(clone), testCheck), "the job hashed HEAD");
-    assert.deepEqual(result.tools, [{ tool: "go", version: "1.26.4", requested: "1.26", source: "/w/mise.toml" }]);
+    assert.deepEqual(result.binaries, [{ binary: "go", version: "1.26.4", requested: "1.26", source: "/w/mise.toml" }]);
     assert.equal(await f.ran("wips:services"), 1, "services run once per turn");
     assert.equal(await f.ran("wips:check:docs"), 0, "the green check did not run");
 
-    // Turn 2: only the workspace changes, so the clone did not move: no setup, no checks, still the tools.
+    // Turn 2: only the workspace changes, so the clone did not move: no setup, no checks, still the binaries.
     wips.plans.set(2, {
       action: "turn",
       prompt: `!echo again >> turns/2/in/note.md && git add -A && git commit -qm "turn 2: replies"`,
@@ -1187,7 +1187,7 @@ test("a turn that moves the clone runs its checks, skips green ones and records 
     assert.equal(second.head, result.head);
     assert.equal(second.setup, null);
     assert.deepEqual(second.checks, []);
-    assert.equal(second.tools.length, 1);
+    assert.equal(second.binaries.length, 1);
   } finally {
     await f.cleanup();
   }

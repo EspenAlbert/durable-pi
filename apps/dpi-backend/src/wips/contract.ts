@@ -23,7 +23,7 @@ export type RepoPlan = Schemas["RepoPlan"];
 export type PlannedCheck = Schemas["PlannedCheck"];
 /** When and how the job re-runs the dependency install. */
 export type PlannedSetup = Schemas["PlannedSetup"];
-/** The PR clone part of a report: HEAD, setup and check results, resolved tool versions. */
+/** The PR clone part of a report: HEAD, setup and check results, resolved binary versions. */
 export type RepoResult = Schemas["RepoResult"];
 /** The dependency install's result, with how many attempts it took. */
 export type SetupResult = Schemas["SetupResult"];
@@ -31,7 +31,7 @@ export type SetupResult = Schemas["SetupResult"];
 export type CommandResult = Omit<SetupResult, "attempts">;
 /** A check's result with its scope hash. */
 export type CheckResult = Schemas["CheckResult"];
-/** One resolved tool from `mise ls --current --json`. */
+/** One resolved binary from `mise ls --current --json`. */
 export type BinaryVersion = Schemas["BinaryVersion"];
 
 /** The WIPS routes the job calls: a turn plan in, a report out. */
