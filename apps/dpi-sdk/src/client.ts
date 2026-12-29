@@ -311,9 +311,10 @@ export class AgentHandle {
       background,
     });
   }
-  /** Start the WIPS agent workflow in this conversation. */
+  /** Start the WIPS agent workflow in this conversation. `startTurn` is the recreated
+   *  job's first turn (the ledger's next one); a fresh session defaults to 1. */
   startWipsJob(
-    body: { wipsUrl: string; session: string },
+    body: { wipsUrl: string; session: string; startTurn?: number },
     idempotencyKey = newId(),
   ) {
     return this.client.request<{ taskId: number }>(

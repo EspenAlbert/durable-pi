@@ -62,6 +62,12 @@ export type WorkflowInput = {
   session: string;
   /** The session's cwd, set by `startWipsJob`. WIPS never sends a path. Undefined only in v1 records. */
   workspaceDir?: string;
+  /**
+   * The turn the workflow starts on, set by `startWipsJob` when WIPS recreates the job: the
+   * ledger's next turn, so the recreated job's counter matches the wake signals it will get.
+   * Default 1 for a fresh session.
+   */
+  startTurn?: number;
 };
 
 /** What `collect` decided, stored so `report` only posts it. */
@@ -128,7 +134,7 @@ export const AgentWorkflow = defineTask<
 >({
   name: "wips.agent-workflow",
   version: 2,
-  initial: () => ({ phase: "await_wake", turn: 1 }),
+  initial: (input: WorkflowInput) => ({ phase: "await_wake", turn: input.startTurn ?? 1 }),
   // v1 records have no `workspaceDir` in their input and older checkpoints: a v1 `agent` record had not
   // yet submitted, a v1 `report` record had submitted and parked on its settlement, which v2 recomputes
   // in `collect` first. Their workspace is undefined, so materialize and collect treat the turn as

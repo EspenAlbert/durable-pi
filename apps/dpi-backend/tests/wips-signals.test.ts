@@ -356,6 +356,55 @@ test("a WIPS workflow task signals, submits to its own conversation and reports 
   }
 });
 
+// ---------------------------------------------------------------- startTurn
+
+test("a recreated job starts at its `startTurn`, so WIPS's wake matches", async () => {
+  const t = await tempStore();
+  const token = newToken();
+  const server = await bootServer({
+    home: join(t.root, "home"),
+    startDirs: t.work,
+    token,
+  });
+  const wips = new StubWips();
+  const wipsUrl = await wips.start();
+  try {
+    const client = new DpiClient(server.base, token);
+    const session = await client.createSession({
+      name: "WIPS recreated",
+      cwd: t.work,
+      model: faux,
+    });
+    const main = client.agent(session.id, "main");
+    const { taskId } = await main.startWipsJob({ wipsUrl, session: "wip-1", startTurn: 3 });
+    await until(
+      async () => parkedInAwaitWake(await where(client, session.id, taskId)),
+      5000,
+      "await_wake",
+    );
+    const parked = await where(client, session.id, taskId);
+    assert.deepEqual(
+      parked.signals,
+      [{ signal: "wips.wake", key: "turn-3" }],
+      "parks on the recreated turn's wake signal",
+    );
+
+    wips.plans.set(3, { action: "turn", prompt: "!echo recreated", files: [] });
+    const wake = await client.session(session.id).signal(taskId, {
+      kind: "wips.wake",
+      key: "turn-3",
+      value: { reason: "spike", eventRefs: [] },
+    });
+    assert.equal(wake.result, "delivered");
+    await until(() => Promise.resolve(wips.asked.includes(3)), 10000, "plan turn 3");
+    assert.deepEqual(wips.asked, [3], "the job asked for the recreated turn");
+  } finally {
+    await wips.stop();
+    await server.stop();
+    await t.cleanup();
+  }
+});
+
 // ---------------------------------------------------------------- Q5
 
 test("a custom message during a turn joins the run or runs outside it", async () => {

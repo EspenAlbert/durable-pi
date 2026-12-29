@@ -1299,11 +1299,19 @@ export class Store {
     if (!selected.some((e) => e.name === wipsTurn.name))
       await c.configure({ extensions: [...selected, wipsTurn] }, ctx);
     // The workspace is this session's cwd; WIPS never sends a path.
+    // WIPS passes the recreated job's first turn (the ledger's next one), so the new job's
+    // counter matches the wake signals it will get instead of parking on `turn-1` forever.
+    const startTurn =
+      typeof body.startTurn === "number" && Number.isInteger(body.startTurn) && body.startTurn >= 1
+        ? body.startTurn
+        : undefined;
     const taskId = await h.commit(
       (tx) =>
         tx.createTask(
           AgentWorkflow,
-          { wipsUrl, session, workspaceDir: row.cwd },
+          startTurn === undefined
+            ? { wipsUrl, session, workspaceDir: row.cwd }
+            : { wipsUrl, session, workspaceDir: row.cwd, startTurn },
           // Background: an agent abort (Esc, WIPS `suspend?now=true`) stops the turn's run, not the workflow.
           // The run's settlement then ends the turn as unanswered. Terminate aborts the task itself.
           { ownership: { kind: "conversation" }, conversationId: c.id, background: true },
