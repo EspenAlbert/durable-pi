@@ -11,6 +11,7 @@ import { DeviceMonitor } from "./monitor.js";
 import { StreamMux } from "./mux.js";
 import { proxy } from "./proxy.js";
 import { guard } from "./guard.js";
+import { wipsProxy } from "./wips.js";
 import { seedFromConfig } from "./seed.js";
 
 const args = process.argv.slice(2);
@@ -23,6 +24,8 @@ const option = (key: string, fallback: string) => {
 const appDir = fileURLToPath(new URL("../../../", import.meta.url));
 const port = Number(option("--port", process.env.DPI_HUB_PORT ?? "4781"));
 const host = option("--host", process.env.DPI_HUB_HOST ?? "127.0.0.1");
+// The `just wips-serve` port; the review pages reach WIPS through /api/wips.
+const wipsUrl = process.env.DPI_HUB_WIPS_URL ?? "http://127.0.0.1:4790";
 
 const registry = new NetworkRegistry();
 const configFile = seedFromConfig(registry, appDir);
@@ -90,6 +93,7 @@ app.put(
   safe((req, res) => res.json(mux.subscribe(String(req.params.streamId), req.body?.subs))),
 );
 app.all("/api/devices/:id/v1/{*rest}", proxy(registry, monitor));
+app.all("/api/wips/{*rest}", wipsProxy(wipsUrl));
 app.use("/api", (_req, res) => res.status(404).json(err("not_found", "API route not found")));
 
 const server = createServer(app);
@@ -110,6 +114,7 @@ if (args.includes("--dev")) {
 
 server.listen(port, host, () => {
   console.log(`Durable Pi hub: http://${host === "0.0.0.0" ? "localhost" : host}:${port}`);
+  console.log(`wips: ${wipsUrl}`);
   console.log(
     `registry: ${registry.path}${configFile ? `  config: ${configFile}` : "  (no dpi-network.yaml)"}`,
   );

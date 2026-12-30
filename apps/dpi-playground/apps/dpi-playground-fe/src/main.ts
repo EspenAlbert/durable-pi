@@ -1,7 +1,9 @@
 import { createApp } from "vue";
-import App from "./App.vue";
+import Root from "./Root.vue";
+import { router } from "./router";
 import "./style.css";
 import "./network.css";
 import "./jobs.css";
 import "./extensions.css";
-createApp(App).mount("#app");
+import "./wips/review.css";
+createApp(Root).use(router).mount("#app");

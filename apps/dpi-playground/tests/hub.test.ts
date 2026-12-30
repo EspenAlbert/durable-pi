@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
+import { createServer as createHttpServer } from "node:http";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
@@ -253,6 +254,60 @@ test("hub: registry from YAML, monitoring, token-injecting proxy, guard, mux, of
     await hub.stop();
     await a.stop();
     await b.stop();
+    await t.cleanup();
+  }
+});
+
+test("hub: /api/wips proxies to WIPS behind the guard and answers a JSON error when WIPS is down", async () => {
+  const t = await tempStore();
+  const hubHome = join(t.root, "hub");
+  mkdirSync(hubHome, { recursive: true });
+  const networkFile = join(t.root, "dpi-network.yaml");
+  writeFileSync(networkFile, "devices: {}\n");
+  const seen: { method?: string; url?: string; body: string }[] = [];
+  const wips = createHttpServer((req, res) => {
+    let body = "";
+    req.on("data", (x) => (body += x));
+    req.on("end", () => {
+      seen.push({ method: req.method, url: req.url, body });
+      res.writeHead(req.url === "/peer-review/missing" ? 404 : 200, {
+        "content-type": "application/json",
+      });
+      res.end(JSON.stringify({ echoed: req.url }));
+    });
+  });
+  wips.listen(0, "127.0.0.1");
+  await once(wips, "listening");
+  const wipsUrl = `http://127.0.0.1:${(wips.address() as { port: number }).port}`;
+  const hub = await bootHub(hubHome, networkFile, { DPI_HUB_WIPS_URL: wipsUrl });
+  try {
+    const queue = await fetch(`${hub.base}/api/wips/peer-review/queue?x=1`);
+    assert.equal(queue.status, 200);
+    assert.deepEqual(await queue.json(), { echoed: "/peer-review/queue?x=1" });
+    const submit = await fetch(
+      `${hub.base}/api/wips/peer-review/s1/submit`,
+      json({ message: "hi" }),
+    );
+    assert.equal(submit.status, 200);
+    assert.deepEqual(seen.at(-1), {
+      method: "POST",
+      url: "/peer-review/s1/submit",
+      body: JSON.stringify({ message: "hi" }),
+    });
+    assert.equal((await fetch(`${hub.base}/api/wips/peer-review/missing`)).status, 404);
+    const foreign = await fetch(`${hub.base}/api/wips/peer-review/queue`, {
+      headers: { origin: "http://evil.example" },
+    });
+    assert.equal(foreign.status, 403, "the guard sits in front of WIPS");
+    await new Promise<void>((r) => wips.close(() => r()));
+    const down = await fetch(`${hub.base}/api/wips/peer-review/queue`);
+    assert.equal(down.status, 502);
+    const body = (await down.json()) as { error: { code: string; message: string } };
+    assert.equal(body.error.code, "offline");
+    assert.match(body.error.message, /WIPS did not answer/);
+  } finally {
+    await hub.stop();
+    wips.close();
     await t.cleanup();
   }
 });

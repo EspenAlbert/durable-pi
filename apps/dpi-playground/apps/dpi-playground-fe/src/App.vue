@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import {
-  Check,
   CircleHelp,
   Info,
   Network,
@@ -20,6 +20,8 @@ import OfflinePanel from "./components/OfflinePanel.vue";
 import NewSessionDialog from "./components/NewSessionDialog.vue";
 import PromptDialog from "./components/PromptDialog.vue";
 import ModelPicker from "./components/ModelPicker.vue";
+import type { AgentTarget } from "./client/composables";
+import { conversationRoute } from "./wips/links";
 import {
   attempt,
   boot,
@@ -99,9 +101,47 @@ function resize(e: PointerEvent) {
   window.addEventListener("pointerup", up);
 }
 
-onMounted(() => {
+// The selected conversation has a route: opening the route selects it, selecting updates the URL.
+const route = useRoute();
+const router = useRouter();
+function routeTarget(): AgentTarget | undefined {
+  if (route.name !== "conversation") return undefined;
+  const agentId = Number(route.params.conversation);
+  if (!Number.isInteger(agentId)) return undefined;
+  return {
+    deviceId: String(route.params.device),
+    sessionId: String(route.params.session),
+    agentId,
+  };
+}
+const sameTarget = (a?: AgentTarget, b?: AgentTarget) =>
+  a?.deviceId === b?.deviceId && a?.sessionId === b?.sessionId && a?.agentId === b?.agentId;
+let booted = false;
+watch(
+  () => route.fullPath,
+  () => {
+    const target = routeTarget();
+    if (booted && target && !sameTarget(target, selected.value)) select(target);
+  },
+);
+watch(selected, (target) => {
+  if (!booted) return;
+  if (target) {
+    const path = conversationRoute(target.deviceId, target.sessionId, target.agentId);
+    if (route.path !== path) void router.replace(path);
+  } else if (route.name === "conversation") void router.replace("/");
+});
+
+onMounted(async () => {
   document.addEventListener("keydown", keydown);
-  void boot();
+  const initial = routeTarget();
+  await boot();
+  booted = true;
+  if (initial) select(initial);
+  else if (selected.value)
+    void router.replace(
+      conversationRoute(selected.value.deviceId, selected.value.sessionId, selected.value.agentId),
+    );
 });
 onBeforeUnmount(() => {
   stream.stop();
@@ -323,10 +363,5 @@ onBeforeUnmount(() => {
         </div>
       </section>
     </div>
-    <Transition name="toast"
-      ><div v-if="ui.toast" class="toast" role="status">
-        <Check :size="18" />{{ ui.toast }}
-      </div></Transition
-    >
   </div>
 </template>

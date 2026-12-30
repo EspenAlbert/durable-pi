@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
-import { Network, PanelLeftClose, PanelLeftOpen } from "lucide-vue-next";
+import { ClipboardCheck, Network, PanelLeftClose, PanelLeftOpen, Tags } from "lucide-vue-next";
+import { useQueue } from "../wips/queue";
 import DeviceIcon from "./DeviceIcon.vue";
 import type { TreeNode } from "@sdk/models";
 import TreeRow from "./TreeRow.vue";
@@ -36,6 +37,7 @@ const rows = computed(() => {
   walk(network.tree.value, 0);
   return out;
 });
+const { queue } = useQueue();
 const focusKey = ref<string>();
 const list = ref<HTMLElement>();
 
@@ -191,6 +193,14 @@ function keydown(e: KeyboardEvent) {
           <code>dpi-network.example.yaml</code>), then run <code>just net up &lt;id&gt;</code>.
         </p>
       </div>
+      <nav class="tree-links" aria-label="Review pages">
+        <RouterLink to="/peer-review"
+          ><ClipboardCheck :size="16" />Peer review<span v-if="queue.length" class="wips-count">{{
+            queue.length
+          }}</span></RouterLink
+        >
+        <RouterLink to="/eval/cases"><Tags :size="16" />Eval cases</RouterLink>
+      </nav>
     </template>
     <div v-else class="panel-rail" aria-label="Network (collapsed)">
       <button

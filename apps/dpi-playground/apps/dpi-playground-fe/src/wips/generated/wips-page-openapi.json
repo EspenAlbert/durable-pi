@@ -1,0 +1,3901 @@
+{
+  "components": {
+    "schemas": {
+      "ActionAck": {
+        "description": "The result of one finding action; a replay answers the first result again.",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ActionKind"
+          },
+          "comment_id": {
+            "description": "the GitHub thread a post or edit_and_post created",
+            "title": "Comment Id",
+            "type": "string"
+          },
+          "finding_id": {
+            "title": "Finding Id",
+            "type": "string"
+          },
+          "finding_status": {
+            "$ref": "#/components/schemas/FindingStatus",
+            "description": "the finding's status after the action"
+          },
+          "label_id": {
+            "description": "the idempotency key of the label this action wrote",
+            "title": "Label Id",
+            "type": "string"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the finding's severity after the action",
+            "title": "Severity"
+          },
+          "status": {
+            "description": "done, or replayed when this action was already taken",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "action",
+          "finding_id",
+          "finding_status",
+          "severity",
+          "comment_id",
+          "label_id"
+        ],
+        "title": "ActionAck",
+        "type": "object"
+      },
+      "ActionBody": {
+        "description": "One action on one finding.",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ActionKind",
+            "description": "post, edit_and_post, reject, or set_severity"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the message to post; `edit_and_post` requires it",
+            "title": "Message"
+          },
+          "reject_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RejectReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "why the finding does not stand; `reject` requires it"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the new severity; `set_severity` requires it",
+            "title": "Severity"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "ActionBody",
+        "type": "object"
+      },
+      "ActionKind": {
+        "enum": [
+          "post",
+          "edit_and_post",
+          "reject",
+          "set_severity",
+          "add_finding",
+          "verdict",
+          "submit"
+        ],
+        "title": "ActionKind",
+        "type": "string"
+      },
+      "AddFindingAck": {
+        "description": "The added finding; `post: true` also posts it, which fills `comment_id`.",
+        "properties": {
+          "comment_id": {
+            "default": "",
+            "title": "Comment Id",
+            "type": "string"
+          },
+          "finding_id": {
+            "title": "Finding Id",
+            "type": "string"
+          },
+          "finding_status": {
+            "$ref": "#/components/schemas/FindingStatus"
+          },
+          "label_id": {
+            "title": "Label Id",
+            "type": "string"
+          },
+          "status": {
+            "description": "done, or replayed when this exact finding was already added",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "finding_id",
+          "finding_status",
+          "label_id"
+        ],
+        "title": "AddFindingAck",
+        "type": "object"
+      },
+      "AddFindingBody": {
+        "description": "A finding the review missed.",
+        "properties": {
+          "end_line": {
+            "description": "last line of the finding, new side; the thread anchors here",
+            "title": "End Line",
+            "type": "integer"
+          },
+          "lens": {
+            "default": "other",
+            "description": "the lens the finding belongs to",
+            "title": "Lens",
+            "type": "string"
+          },
+          "message": {
+            "description": "what is wrong",
+            "title": "Message",
+            "type": "string"
+          },
+          "path": {
+            "description": "repo-relative file path",
+            "title": "Path",
+            "type": "string"
+          },
+          "post": {
+            "default": false,
+            "description": "post the finding to GitHub as a thread right away",
+            "title": "Post",
+            "type": "boolean"
+          },
+          "severity": {
+            "description": "your severity; the classifier's was a suggestion",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "start_line": {
+            "description": "first line of the finding, new side",
+            "title": "Start Line",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "start_line",
+          "end_line",
+          "message",
+          "severity"
+        ],
+        "title": "AddFindingBody",
+        "type": "object"
+      },
+      "AssessmentChanges": {
+        "description": "What one follow-up turn's assessment set added or removed vs the previous turn's.",
+        "properties": {
+          "added": {
+            "description": "assessments new since the last review; apply their checklists to the whole PR diff, not only the new commits",
+            "items": {
+              "type": "string"
+            },
+            "title": "Added",
+            "type": "array"
+          },
+          "removed": {
+            "description": "assessments from the last review that no longer apply",
+            "items": {
+              "type": "string"
+            },
+            "title": "Removed",
+            "type": "array"
+          },
+          "turn": {
+            "description": "the follow-up turn the diff was computed for",
+            "title": "Turn",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "turn",
+          "added",
+          "removed"
+        ],
+        "title": "AssessmentChanges",
+        "type": "object"
+      },
+      "AssessmentFacts": {
+        "additionalProperties": true,
+        "description": "The code facts behind a PR's assessments: what the schema diff and registration scan found.\n\nRendered into the prompt's `## Code facts` section and stored per turn on the review state.\n`not_built_reason` explains a skipped schema build; empty means the schema diff ran (and the\nlists carry what it found). An empty model means no facts were produced (no assessment run).",
+        "properties": {
+          "changed_attributes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed Attributes",
+            "type": "array"
+          },
+          "new_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "New Types",
+            "type": "array"
+          },
+          "not_built_reason": {
+            "default": "",
+            "title": "Not Built Reason",
+            "type": "string"
+          },
+          "registration_moves": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Registration Moves",
+            "type": "array"
+          },
+          "removed_attributes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Removed Attributes",
+            "type": "array"
+          }
+        },
+        "title": "AssessmentFacts",
+        "type": "object"
+      },
+      "BinaryVersion": {
+        "description": "One line of `mise ls --current --json` for the clone.",
+        "properties": {
+          "binary": {
+            "title": "Binary",
+            "type": "string"
+          },
+          "requested": {
+            "default": "",
+            "title": "Requested",
+            "type": "string"
+          },
+          "source": {
+            "default": "",
+            "title": "Source",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "binary",
+          "version"
+        ],
+        "title": "BinaryVersion",
+        "type": "object"
+      },
+      "CaseLabel": {
+        "additionalProperties": true,
+        "description": "The human label that decides whether a case counts in the eval.",
+        "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "keep": {
+            "title": "Keep",
+            "type": "boolean"
+          },
+          "labeled_by": {
+            "default": "",
+            "title": "Labeled By",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          }
+        },
+        "required": [
+          "keep"
+        ],
+        "title": "CaseLabel",
+        "type": "object"
+      },
+      "CaseListResponse": {
+        "description": "`GET /eval/cases`: the cases matching the filters, and their total.",
+        "properties": {
+          "cases": {
+            "description": "the matching cases",
+            "items": {
+              "$ref": "#/components/schemas/EvalCase"
+            },
+            "title": "Cases",
+            "type": "array"
+          },
+          "total": {
+            "description": "the number of matching cases, independent of paging",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cases",
+          "total"
+        ],
+        "title": "CaseListResponse",
+        "type": "object"
+      },
+      "CaseOrigin": {
+        "description": "Who wrote the review comment the case came from.",
+        "enum": [
+          "human",
+          "ai_reviewer"
+        ],
+        "title": "CaseOrigin",
+        "type": "string"
+      },
+      "CaseResult": {
+        "additionalProperties": true,
+        "description": "Whether one case was found in its input's findings, and how.",
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "found": {
+            "title": "Found",
+            "type": "boolean"
+          },
+          "found_but_dropped": {
+            "default": false,
+            "title": "Found But Dropped",
+            "type": "boolean"
+          },
+          "matched_finding_id": {
+            "default": "",
+            "title": "Matched Finding Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "case_id",
+          "found"
+        ],
+        "title": "CaseResult",
+        "type": "object"
+      },
+      "CaseSource": {
+        "description": "Where the case entered the store: the ledger's collection or a live review's labels.",
+        "enum": [
+          "ledger",
+          "review_api"
+        ],
+        "title": "CaseSource",
+        "type": "string"
+      },
+      "CaseUpsertBody": {
+        "description": "`PUT /eval/cases/{case_id}`: the client-owned case fields; WIPS owns lenses and computed assessments.",
+        "properties": {
+          "base_sha": {
+            "description": "the review input's merge base",
+            "title": "Base Sha",
+            "type": "string"
+          },
+          "body": {
+            "description": "the comment body",
+            "title": "Body",
+            "type": "string"
+          },
+          "case_set": {
+            "default": "manual",
+            "description": "the ledger's case-set name",
+            "title": "Case Set",
+            "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "when the comment was written",
+            "title": "Created At"
+          },
+          "diff_hunk": {
+            "default": "",
+            "description": "the comment's diff hunk, as GitHub returned it",
+            "title": "Diff Hunk",
+            "type": "string"
+          },
+          "expected_assessments": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the hand-written assessments; omitted keeps the stored ones",
+            "title": "Expected Assessments"
+          },
+          "followup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FollowupOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the ledger's stored follow-up record"
+          },
+          "head_sha": {
+            "description": "the head the review covers",
+            "title": "Head Sha",
+            "type": "string"
+          },
+          "id": {
+            "description": "the case id: {pr}-r{comment_id}, {pr}-c{comment_id}, or {session}-m{finding_id}",
+            "title": "Id",
+            "type": "string"
+          },
+          "issue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the issue the comment raises, from classification",
+            "title": "Issue"
+          },
+          "ledger_extra": {
+            "additionalProperties": true,
+            "description": "other cases.yaml fields (llm_model, final_sha)",
+            "title": "Ledger Extra",
+            "type": "object"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the commented (start, end) lines",
+            "title": "Lines"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/CaseOrigin",
+            "default": "human",
+            "description": "human or ai_reviewer"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FollowupOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the follow-up verdict on the comment"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the commented file; None on a PR-level case",
+            "title": "Path"
+          },
+          "pr": {
+            "description": "owner/repo#N",
+            "title": "Pr",
+            "type": "string"
+          },
+          "repo": {
+            "description": "owner/name",
+            "title": "Repo",
+            "type": "string"
+          },
+          "reviewer": {
+            "default": "",
+            "description": "the GitHub login of the reviewer",
+            "title": "Reviewer",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/CaseSource",
+            "default": "ledger",
+            "description": "ledger or review_api"
+          },
+          "url": {
+            "default": "",
+            "description": "the comment's GitHub URL",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "repo",
+          "pr",
+          "base_sha",
+          "head_sha",
+          "body"
+        ],
+        "title": "CaseUpsertBody",
+        "type": "object"
+      },
+      "CheckResult": {
+        "properties": {
+          "duration_s": {
+            "default": 0,
+            "title": "Duration S",
+            "type": "number"
+          },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Code"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "log": {
+            "default": "",
+            "title": "Log",
+            "type": "string"
+          },
+          "scope_hash": {
+            "title": "Scope Hash",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "passed",
+              "failed",
+              "timed_out",
+              "skipped"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tail": {
+            "default": "",
+            "title": "Tail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "id",
+          "scope_hash"
+        ],
+        "title": "CheckResult",
+        "type": "object"
+      },
+      "ErrorBody": {
+        "description": "Every error a WIPS route returns (D23: always a JSON object).",
+        "properties": {
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "status": {
+            "const": "error",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "error"
+        ],
+        "title": "ErrorBody",
+        "type": "object"
+      },
+      "EvalBody": {
+        "description": "`POST /peer-review/eval`: one review input without a PR, as the Goal 10 runner sends it.",
+        "properties": {
+          "author": {
+            "default": "",
+            "description": "the PR author; the assessment package reads it for sdk-update",
+            "title": "Author",
+            "type": "string"
+          },
+          "base_sha": {
+            "description": "the review's merge base; the diff is `base_sha..head_sha`",
+            "title": "Base Sha",
+            "type": "string"
+          },
+          "body": {
+            "default": "",
+            "description": "the PR body",
+            "title": "Body",
+            "type": "string"
+          },
+          "clone_url": {
+            "default": "",
+            "description": "the git URL to clone; empty means https://github.com/{repo}.git",
+            "title": "Clone Url",
+            "type": "string"
+          },
+          "head_sha": {
+            "description": "the head the review covers",
+            "title": "Head Sha",
+            "type": "string"
+          },
+          "repo": {
+            "description": "owner/name",
+            "title": "Repo",
+            "type": "string"
+          },
+          "title": {
+            "description": "the PR title; the assessment package reads it",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo",
+          "base_sha",
+          "head_sha",
+          "title"
+        ],
+        "title": "EvalBody",
+        "type": "object"
+      },
+      "EvalCase": {
+        "additionalProperties": true,
+        "description": "One eval case: a review comment a reviewer should raise, with its label and versions.",
+        "properties": {
+          "_id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "assessments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Assessments",
+            "type": "array"
+          },
+          "base_sha": {
+            "title": "Base Sha",
+            "type": "string"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "case_set": {
+            "default": "manual",
+            "title": "Case Set",
+            "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "diff_hunk": {
+            "default": "",
+            "title": "Diff Hunk",
+            "type": "string"
+          },
+          "expected_assessments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Expected Assessments",
+            "type": "array"
+          },
+          "followup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FollowupOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "head_sha": {
+            "title": "Head Sha",
+            "type": "string"
+          },
+          "issue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CaseLabel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ledger_extra": {
+            "additionalProperties": true,
+            "title": "Ledger Extra",
+            "type": "object"
+          },
+          "lens_hashes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Lens Hashes",
+            "type": "object"
+          },
+          "lenses": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lenses",
+            "type": "array"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/CaseOrigin",
+            "default": "human"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FollowupOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "pr": {
+            "title": "Pr",
+            "type": "string"
+          },
+          "repo": {
+            "title": "Repo",
+            "type": "string"
+          },
+          "reviewer": {
+            "default": "",
+            "title": "Reviewer",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/CaseSource",
+            "default": "ledger"
+          },
+          "suggestion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Suggestion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "default": "",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "_id",
+          "repo",
+          "pr",
+          "base_sha",
+          "head_sha",
+          "body"
+        ],
+        "title": "EvalCase",
+        "type": "object"
+      },
+      "EvalReport": {
+        "additionalProperties": true,
+        "description": "The run's report: the recall rows, the flipped cases, and unmatched findings as information.",
+        "properties": {
+          "flipped": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Flipped",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ReportRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "unmatched_findings": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Unmatched Findings",
+            "type": "object"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "title": "EvalReport",
+        "type": "object"
+      },
+      "EvalRun": {
+        "description": "`peer_review.runs`: one eval-mode run or the recall baseline.",
+        "properties": {
+          "_id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "assessments": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Assessments",
+            "type": "array"
+          },
+          "code_facts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssessmentFacts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "counts": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Counts",
+            "type": "object"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "dropped": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Dropped",
+            "type": "array"
+          },
+          "error": {
+            "default": "",
+            "title": "Error",
+            "type": "string"
+          },
+          "findings": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "input": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Input",
+            "type": "object"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "session": {
+            "default": "",
+            "title": "Session",
+            "type": "string"
+          },
+          "status": {
+            "default": "pending",
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "default": "",
+            "title": "Summary",
+            "type": "string"
+          },
+          "versions": {
+            "$ref": "#/components/schemas/ReviewVersions",
+            "default": {
+              "assessments": {},
+              "classifier_hash": "",
+              "lenses": {},
+              "prompt_hash": ""
+            }
+          }
+        },
+        "required": [
+          "_id",
+          "mode"
+        ],
+        "title": "EvalRun",
+        "type": "object"
+      },
+      "EvalRunRecord": {
+        "additionalProperties": true,
+        "description": "`eval.runs`: one scoring of the eval set, separate from Goal 09's per-input `EvalRun`.",
+        "properties": {
+          "_id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/InputResult"
+            },
+            "title": "Inputs",
+            "type": "array"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvalReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "versions": {
+            "$ref": "#/components/schemas/ReviewVersions"
+          }
+        },
+        "required": [
+          "_id",
+          "versions"
+        ],
+        "title": "EvalRunRecord",
+        "type": "object"
+      },
+      "EvalStartAck": {
+        "description": "The eval route answers 202 at once; the turn runs in the background, poll the run.",
+        "properties": {
+          "run_id": {
+            "description": "poll `GET /peer-review/eval/{run_id}` until `status` is done or failed",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "session": {
+            "description": "the throwaway ledger session the turn runs in",
+            "title": "Session",
+            "type": "string"
+          },
+          "status": {
+            "description": "pending while the turn runs",
+            "title": "Status",
+            "type": "string"
+          },
+          "turn": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the reserved turn, when one was reserved",
+            "title": "Turn"
+          }
+        },
+        "required": [
+          "run_id",
+          "status",
+          "session",
+          "turn"
+        ],
+        "title": "EvalStartAck",
+        "type": "object"
+      },
+      "FileSpec": {
+        "description": "A file the job writes under `turns/{N}/in/`.",
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "content"
+        ],
+        "title": "FileSpec",
+        "type": "object"
+      },
+      "FindingStatus": {
+        "enum": [
+          "new",
+          "dropped",
+          "posted",
+          "edited",
+          "rejected"
+        ],
+        "title": "FindingStatus",
+        "type": "string"
+      },
+      "FindingView": {
+        "description": "One stored finding as the page shows it.",
+        "properties": {
+          "comment_id": {
+            "description": "the GitHub thread once posted",
+            "title": "Comment Id",
+            "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "drop_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "why a dropped finding never reached the queue",
+            "title": "Drop Reason"
+          },
+          "end_line": {
+            "title": "End Line",
+            "type": "integer"
+          },
+          "finding_id": {
+            "title": "Finding Id",
+            "type": "string"
+          },
+          "lens": {
+            "title": "Lens",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "pre_existing": {
+            "description": "the reviewer claimed the issue is outside the PR's changed hunks",
+            "title": "Pre Existing",
+            "type": "boolean"
+          },
+          "severity": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "start_line": {
+            "title": "Start Line",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FindingStatus"
+          },
+          "thread": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThreadInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the posted thread's resolved and outdated state, from the thread-state sync"
+          },
+          "turn": {
+            "description": "the review turn that raised it",
+            "title": "Turn",
+            "type": "integer"
+          },
+          "versions": {
+            "$ref": "#/components/schemas/ReviewVersions",
+            "description": "the review turn's versions this finding ran under"
+          }
+        },
+        "required": [
+          "finding_id",
+          "turn",
+          "lens",
+          "path",
+          "start_line",
+          "end_line",
+          "message",
+          "severity",
+          "status",
+          "pre_existing",
+          "comment_id",
+          "versions"
+        ],
+        "title": "FindingView",
+        "type": "object"
+      },
+      "FollowupOutcome": {
+        "additionalProperties": true,
+        "description": "The follow-up verdict on a comment, with what the commits did.",
+        "properties": {
+          "commits": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Commits",
+            "type": "array"
+          },
+          "summary": {
+            "default": "",
+            "title": "Summary",
+            "type": "string"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/Outcome"
+          }
+        },
+        "required": [
+          "verdict"
+        ],
+        "title": "FollowupOutcome",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HooksResult": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "output": {
+            "default": "",
+            "title": "Output",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "HooksResult",
+        "type": "object"
+      },
+      "InputResult": {
+        "additionalProperties": true,
+        "description": "One review input the run scored, with the assessments its eval route computed.",
+        "properties": {
+          "assessments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Assessments",
+            "type": "array"
+          },
+          "base_sha": {
+            "title": "Base Sha",
+            "type": "string"
+          },
+          "case_results": {
+            "items": {
+              "$ref": "#/components/schemas/CaseResult"
+            },
+            "title": "Case Results",
+            "type": "array"
+          },
+          "head_sha": {
+            "title": "Head Sha",
+            "type": "string"
+          },
+          "input_id": {
+            "title": "Input Id",
+            "type": "string"
+          },
+          "repo": {
+            "title": "Repo",
+            "type": "string"
+          },
+          "wips_run_id": {
+            "default": "",
+            "title": "Wips Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "input_id",
+          "repo",
+          "base_sha",
+          "head_sha"
+        ],
+        "title": "InputResult",
+        "type": "object"
+      },
+      "LabelAck": {
+        "description": "The label route's answer; `label` is None after a DELETE.",
+        "properties": {
+          "case_id": {
+            "description": "the labeled case",
+            "title": "Case Id",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CaseLabel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the stored label, or None when cleared"
+          }
+        },
+        "required": [
+          "case_id",
+          "label"
+        ],
+        "title": "LabelAck",
+        "type": "object"
+      },
+      "LabelBody": {
+        "description": "`PUT /eval/cases/{case_id}/label`: one human label.",
+        "properties": {
+          "keep": {
+            "description": "whether the case counts in the eval",
+            "title": "Keep",
+            "type": "boolean"
+          },
+          "labeled_by": {
+            "default": "",
+            "description": "who set the label",
+            "title": "Labeled By",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "description": "why the label is what it is",
+            "title": "Note",
+            "type": "string"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "high, medium, or low; None when unlabeled",
+            "title": "Severity"
+          }
+        },
+        "required": [
+          "keep"
+        ],
+        "title": "LabelBody",
+        "type": "object"
+      },
+      "Outcome": {
+        "description": "The follow-up verdict: did the PR act on the comment? `not_addressed` cases are never stored.",
+        "enum": [
+          "addressed",
+          "partially",
+          "unclear"
+        ],
+        "title": "Outcome",
+        "type": "string"
+      },
+      "PlannedCheck": {
+        "description": "One repo check. The job runs it only when no green record matches its scope hash.",
+        "properties": {
+          "command": {
+            "title": "Command",
+            "type": "string"
+          },
+          "globs": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Globs",
+            "type": "array"
+          },
+          "green": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Green",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "needs_services": {
+            "default": false,
+            "title": "Needs Services",
+            "type": "boolean"
+          },
+          "paths": {
+            "default": [
+              "**"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Paths",
+            "type": "array"
+          },
+          "task": {
+            "title": "Task",
+            "type": "string"
+          },
+          "timeout_s": {
+            "title": "Timeout S",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "task",
+          "command",
+          "timeout_s"
+        ],
+        "title": "PlannedCheck",
+        "type": "object"
+      },
+      "PlannedSetup": {
+        "description": "The dependency install the job re-runs when a turn changed a file matching `paths` in the clone.",
+        "properties": {
+          "paths": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Paths",
+            "type": "array"
+          },
+          "task": {
+            "default": "wips:setup",
+            "title": "Task",
+            "type": "string"
+          },
+          "timeout_s": {
+            "title": "Timeout S",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "paths",
+          "timeout_s"
+        ],
+        "title": "PlannedSetup",
+        "type": "object"
+      },
+      "QueueItem": {
+        "description": "One session with findings that need the user.",
+        "properties": {
+          "author": {
+            "title": "Author",
+            "type": "string"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "open findings by severity",
+            "title": "Counts",
+            "type": "object"
+          },
+          "followup": {
+            "description": "true when the last review was a follow-up turn",
+            "title": "Followup",
+            "type": "boolean"
+          },
+          "oldest_open_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the oldest open finding's time; the queue sorts by it",
+            "title": "Oldest Open At"
+          },
+          "pr": {
+            "description": "`owner/repo#N`",
+            "title": "Pr",
+            "type": "string"
+          },
+          "pr_number": {
+            "title": "Pr Number",
+            "type": "integer"
+          },
+          "proposed_verdict": {
+            "$ref": "#/components/schemas/Verdict",
+            "description": "any high proposes request_changes, medium only comment"
+          },
+          "repo": {
+            "title": "Repo",
+            "type": "string"
+          },
+          "session": {
+            "description": "the session id, `peer_review:{owner}__{repo}__{n}`",
+            "title": "Session",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "pr",
+          "repo",
+          "pr_number",
+          "title",
+          "author",
+          "followup",
+          "counts",
+          "proposed_verdict",
+          "oldest_open_at"
+        ],
+        "title": "QueueItem",
+        "type": "object"
+      },
+      "QueueResponse": {
+        "properties": {
+          "queue": {
+            "description": "sessions with open findings, oldest first",
+            "items": {
+              "$ref": "#/components/schemas/QueueItem"
+            },
+            "title": "Queue",
+            "type": "array"
+          }
+        },
+        "required": [
+          "queue"
+        ],
+        "title": "QueueResponse",
+        "type": "object"
+      },
+      "RecomputeAck": {
+        "description": "`POST /eval/cases/recompute-lenses`: how many cases were recomputed, and how many are PR-level.",
+        "properties": {
+          "pr_level": {
+            "description": "cases with no path, which keep no lens",
+            "title": "Pr Level",
+            "type": "integer"
+          },
+          "recomputed": {
+            "description": "cases whose lenses were recomputed",
+            "title": "Recomputed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "recomputed",
+          "pr_level"
+        ],
+        "title": "RecomputeAck",
+        "type": "object"
+      },
+      "RejectReason": {
+        "enum": [
+          "code_is_fine",
+          "not_worth_it",
+          "does_not_apply"
+        ],
+        "title": "RejectReason",
+        "type": "string"
+      },
+      "RepoPlan": {
+        "description": "Everything the job needs about the PR clone; the job knows nothing else about the repo.",
+        "properties": {
+          "checks": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PlannedCheck"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "clone": {
+            "title": "Clone",
+            "type": "string"
+          },
+          "kit_version": {
+            "title": "Kit Version",
+            "type": "string"
+          },
+          "setup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlannedSetup"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "clone",
+          "kit_version"
+        ],
+        "title": "RepoPlan",
+        "type": "object"
+      },
+      "RepoResult": {
+        "properties": {
+          "binaries": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BinaryVersion"
+            },
+            "title": "Binaries",
+            "type": "array"
+          },
+          "checks": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CheckResult"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "head": {
+            "title": "Head",
+            "type": "string"
+          },
+          "setup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SetupResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "head"
+        ],
+        "title": "RepoResult",
+        "type": "object"
+      },
+      "ReportAck": {
+        "description": "WIPS's answer to a report. `answers` is how many replies were written.",
+        "properties": {
+          "answers": {
+            "default": 0,
+            "title": "Answers",
+            "type": "integer"
+          },
+          "dropped": {
+            "default": 0,
+            "title": "Dropped",
+            "type": "integer"
+          },
+          "reason": {
+            "default": "",
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "accepted",
+              "recorded",
+              "duplicate"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "turn": {
+            "title": "Turn",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "turn"
+        ],
+        "title": "ReportAck",
+        "type": "object"
+      },
+      "ReportRow": {
+        "additionalProperties": true,
+        "description": "One recall row of the report: total, per lens, base only, PR-level, severity, or assessment.",
+        "properties": {
+          "found": {
+            "title": "Found",
+            "type": "integer"
+          },
+          "found_before": {
+            "title": "Found Before",
+            "type": "integer"
+          },
+          "kept": {
+            "title": "Kept",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "total",
+              "lens",
+              "base_only",
+              "pr_level",
+              "severity",
+              "assessment"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "recall": {
+            "title": "Recall",
+            "type": "number"
+          },
+          "recall_before": {
+            "title": "Recall Before",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "kept",
+          "found",
+          "found_before",
+          "recall",
+          "recall_before"
+        ],
+        "title": "ReportRow",
+        "type": "object"
+      },
+      "RequestAssessment": {
+        "description": "`peer_review.assessments`: the pre-review assessment of one review request at one head.\n\nThe code half of the pipeline only (clone, assessments, lens matches): no agent turn, no\nLLM call, no session. Keyed by head SHA, so a push makes the stored one stale.",
+        "properties": {
+          "assessments": {
+            "description": "the assessment names; only the provider repo has a package",
+            "items": {
+              "type": "string"
+            },
+            "title": "Assessments",
+            "type": "array"
+          },
+          "base_sha": {
+            "description": "the PR's merge base",
+            "title": "Base Sha",
+            "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "facts": {
+            "$ref": "#/components/schemas/AssessmentFacts",
+            "description": "the schema facts behind the assessments"
+          },
+          "head_sha": {
+            "description": "the head the assessment covers",
+            "title": "Head Sha",
+            "type": "string"
+          },
+          "lens_files": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "description": "lens name -> the PR's changed files it matches",
+            "title": "Lens Files",
+            "type": "object"
+          },
+          "pr_number": {
+            "title": "Pr Number",
+            "type": "integer"
+          },
+          "repo": {
+            "description": "owner/name",
+            "title": "Repo",
+            "type": "string"
+          },
+          "schema_built": {
+            "description": "whether the provider schema build ran (cached by SHA)",
+            "title": "Schema Built",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "repo",
+          "pr_number",
+          "head_sha",
+          "base_sha",
+          "assessments",
+          "schema_built",
+          "facts",
+          "lens_files"
+        ],
+        "title": "RequestAssessment",
+        "type": "object"
+      },
+      "ReviewRequestList": {
+        "properties": {
+          "auto_start": {
+            "description": "whether WIPS starts a review automatically when the checks pass",
+            "title": "Auto Start",
+            "type": "boolean"
+          },
+          "requests": {
+            "description": "the PRs of the last poll, in poll order",
+            "items": {
+              "$ref": "#/components/schemas/ReviewRequestView"
+            },
+            "title": "Requests",
+            "type": "array"
+          }
+        },
+        "required": [
+          "auto_start",
+          "requests"
+        ],
+        "title": "ReviewRequestList",
+        "type": "object"
+      },
+      "ReviewRequestView": {
+        "description": "One PR from the last review-request poll, as the queue page lists it.",
+        "properties": {
+          "assessment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RequestAssessment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the last stored assessment for this head SHA"
+          },
+          "author": {
+            "title": "Author",
+            "type": "string"
+          },
+          "auto_start_ok": {
+            "description": "the automatic start's checks pass: not a fork, the author is in the org",
+            "title": "Auto Start Ok",
+            "type": "boolean"
+          },
+          "has_session": {
+            "description": "a peer-review session exists for the PR",
+            "title": "Has Session",
+            "type": "boolean"
+          },
+          "head_sha": {
+            "title": "Head Sha",
+            "type": "string"
+          },
+          "pr": {
+            "description": "`owner/repo#N`",
+            "title": "Pr",
+            "type": "string"
+          },
+          "pr_number": {
+            "title": "Pr Number",
+            "type": "integer"
+          },
+          "repo": {
+            "title": "Repo",
+            "type": "string"
+          },
+          "session": {
+            "description": "the session id a start creates or created",
+            "title": "Session",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pr",
+          "repo",
+          "pr_number",
+          "title",
+          "author",
+          "head_sha",
+          "auto_start_ok",
+          "session",
+          "has_session",
+          "assessment"
+        ],
+        "title": "ReviewRequestView",
+        "type": "object"
+      },
+      "ReviewVersions": {
+        "additionalProperties": true,
+        "description": "The versions one review turn ran under; every finding and label carries them.",
+        "properties": {
+          "assessments": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Assessments",
+            "type": "object"
+          },
+          "classifier_hash": {
+            "default": "",
+            "title": "Classifier Hash",
+            "type": "string"
+          },
+          "lenses": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Lenses",
+            "type": "object"
+          },
+          "prompt_hash": {
+            "default": "",
+            "title": "Prompt Hash",
+            "type": "string"
+          }
+        },
+        "title": "ReviewVersions",
+        "type": "object"
+      },
+      "ReviewVersionsResponse": {
+        "description": "`GET /peer-review/versions`: the current lens and assessment hashes the runner diffs against.",
+        "properties": {
+          "assessments": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "assessment name -> file hash",
+            "title": "Assessments",
+            "type": "object"
+          },
+          "base_lenses": {
+            "description": "the lens names ending in `-base`; a change selects every input",
+            "items": {
+              "type": "string"
+            },
+            "title": "Base Lenses",
+            "type": "array"
+          },
+          "lenses": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "lens name -> file content hash",
+            "title": "Lenses",
+            "type": "object"
+          }
+        },
+        "required": [
+          "lenses",
+          "assessments",
+          "base_lenses"
+        ],
+        "title": "ReviewVersionsResponse",
+        "type": "object"
+      },
+      "RunCreateBody": {
+        "description": "`POST /eval/runs`: a scored run without its id and timestamp, which WIPS assigns.",
+        "properties": {
+          "inputs": {
+            "description": "the inputs the run scored, with per-case results",
+            "items": {
+              "$ref": "#/components/schemas/InputResult"
+            },
+            "title": "Inputs",
+            "type": "array"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvalReport"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the report, when the run is complete"
+          },
+          "versions": {
+            "$ref": "#/components/schemas/ReviewVersions",
+            "description": "the lens/assessment/prompt/classifier versions this run scored"
+          }
+        },
+        "required": [
+          "versions"
+        ],
+        "title": "RunCreateBody",
+        "type": "object"
+      },
+      "RunResponse": {
+        "description": "`GET /eval/runs/{run_id}` and `GET /eval/runs/latest`: the stored run.",
+        "properties": {
+          "run": {
+            "$ref": "#/components/schemas/EvalRunRecord",
+            "description": "the stored run"
+          }
+        },
+        "required": [
+          "run"
+        ],
+        "title": "RunResponse",
+        "type": "object"
+      },
+      "SessionReview": {
+        "description": "Everything the page needs for one session.",
+        "properties": {
+          "assessment_changes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssessmentChanges"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "what the last follow-up's assessments added or removed vs the previous turn; None on a first review or with fewer than two recorded turns"
+          },
+          "assessments": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "assessment name -> file hash, the last review's",
+            "title": "Assessments",
+            "type": "object"
+          },
+          "author": {
+            "title": "Author",
+            "type": "string"
+          },
+          "code_facts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssessmentFacts"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the schema facts behind the last prompted turn's assessments (new types, added and removed or deprecated attributes, registration moves); None when no turn recorded them"
+          },
+          "dropped": {
+            "description": "the dropped findings with their reasons",
+            "items": {
+              "$ref": "#/components/schemas/FindingView"
+            },
+            "title": "Dropped",
+            "type": "array"
+          },
+          "findings": {
+            "description": "the findings that are not dropped, in turn and line order",
+            "items": {
+              "$ref": "#/components/schemas/FindingView"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "head_sha": {
+            "title": "Head Sha",
+            "type": "string"
+          },
+          "last_review_turn": {
+            "title": "Last Review Turn",
+            "type": "integer"
+          },
+          "last_reviewed_sha": {
+            "description": "the head the last completed review covered",
+            "title": "Last Reviewed Sha",
+            "type": "string"
+          },
+          "pr": {
+            "description": "`owner/repo#N`",
+            "title": "Pr",
+            "type": "string"
+          },
+          "pr_number": {
+            "title": "Pr Number",
+            "type": "integer"
+          },
+          "proposed_verdict": {
+            "$ref": "#/components/schemas/Verdict",
+            "description": "computed over the open and posted, non-rejected, non-dropped findings"
+          },
+          "repo": {
+            "title": "Repo",
+            "type": "string"
+          },
+          "session": {
+            "title": "Session",
+            "type": "string"
+          },
+          "summaries": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryView"
+            },
+            "title": "Summaries",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "transcript": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TranscriptLink"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "where the review turns ran; None before the job was spawned"
+          },
+          "turns": {
+            "description": "the session's ledger turns, oldest first",
+            "items": {
+              "$ref": "#/components/schemas/TurnView"
+            },
+            "title": "Turns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "session",
+          "pr",
+          "repo",
+          "pr_number",
+          "title",
+          "author",
+          "head_sha",
+          "last_reviewed_sha",
+          "last_review_turn",
+          "assessments",
+          "code_facts",
+          "assessment_changes",
+          "summaries",
+          "findings",
+          "dropped",
+          "proposed_verdict"
+        ],
+        "title": "SessionReview",
+        "type": "object"
+      },
+      "SetupResult": {
+        "description": "The dependency install. A failure is retried up to 3 attempts; a timeout is not.",
+        "properties": {
+          "attempts": {
+            "default": 1,
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "duration_s": {
+            "default": 0,
+            "title": "Duration S",
+            "type": "number"
+          },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Code"
+          },
+          "log": {
+            "default": "",
+            "title": "Log",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "passed",
+              "failed",
+              "timed_out",
+              "skipped"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tail": {
+            "default": "",
+            "title": "Tail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "SetupResult",
+        "type": "object"
+      },
+      "StartAck": {
+        "description": "The hub start's result.",
+        "properties": {
+          "session": {
+            "title": "Session",
+            "type": "string"
+          },
+          "status": {
+            "description": "started, exists (an active session), or skipped (automatic checks)",
+            "title": "Status",
+            "type": "string"
+          },
+          "turn": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the reserved turn when one was started or exists",
+            "title": "Turn"
+          }
+        },
+        "required": [
+          "status",
+          "session"
+        ],
+        "title": "StartAck",
+        "type": "object"
+      },
+      "StartBody": {
+        "properties": {
+          "pr": {
+            "description": "`owner/repo#N`",
+            "title": "Pr",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pr"
+        ],
+        "title": "StartBody",
+        "type": "object"
+      },
+      "SubmitAck": {
+        "description": "The submit result; the session leaves the queue until its next turn stores findings.",
+        "properties": {
+          "label_id": {
+            "title": "Label Id",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/SubmitMode"
+          },
+          "status": {
+            "description": "done, or replayed when this submit was already recorded",
+            "title": "Status",
+            "type": "string"
+          },
+          "turn": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the review turn an immediate submit started",
+            "title": "Turn"
+          }
+        },
+        "required": [
+          "status",
+          "mode",
+          "turn",
+          "label_id"
+        ],
+        "title": "SubmitAck",
+        "type": "object"
+      },
+      "SubmitBody": {
+        "description": "The review page's finish: an optional note for the reviewer's next turn.",
+        "properties": {
+          "message": {
+            "default": "",
+            "description": "the note added to the next review turn's prompt; empty is none",
+            "title": "Message",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/SubmitMode",
+            "default": "next_turn",
+            "description": "next_turn waits for the next turn, immediate starts one now"
+          }
+        },
+        "title": "SubmitBody",
+        "type": "object"
+      },
+      "SubmitMode": {
+        "enum": [
+          "next_turn",
+          "immediate"
+        ],
+        "title": "SubmitMode",
+        "type": "string"
+      },
+      "SuggestAck": {
+        "description": "How many cases got a suggestion and how many were skipped (already suggested, or missing).",
+        "properties": {
+          "skipped": {
+            "description": "cases skipped: no suggestion was needed or the case is gone",
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "suggested": {
+            "description": "cases that got a suggestion",
+            "title": "Suggested",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "suggested",
+          "skipped"
+        ],
+        "title": "SuggestAck",
+        "type": "object"
+      },
+      "SuggestBody": {
+        "description": "`POST /eval/cases/suggestions`: the cases to suggest labels for.",
+        "properties": {
+          "case_ids": {
+            "description": "only cases with no suggestion yet are classified",
+            "items": {
+              "type": "string"
+            },
+            "title": "Case Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "case_ids"
+        ],
+        "title": "SuggestBody",
+        "type": "object"
+      },
+      "Suggestion": {
+        "additionalProperties": true,
+        "description": "The classifier's proposed label for a case; never a label itself.",
+        "properties": {
+          "keep": {
+            "title": "Keep",
+            "type": "boolean"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "why": {
+            "default": "",
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "keep"
+        ],
+        "title": "Suggestion",
+        "type": "object"
+      },
+      "SummaryView": {
+        "description": "One turn's summary; a first review writes `pr_summary`, a follow-up `changes_summary`.",
+        "properties": {
+          "kind": {
+            "description": "pr_summary or changes_summary",
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "turn": {
+            "title": "Turn",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "turn",
+          "kind",
+          "text"
+        ],
+        "title": "SummaryView",
+        "type": "object"
+      },
+      "ThreadInfo": {
+        "additionalProperties": true,
+        "description": "A posted finding's GitHub thread state, from the thread-state sync.",
+        "properties": {
+          "outdated": {
+            "description": "the commented lines changed in a later push",
+            "title": "Outdated",
+            "type": "boolean"
+          },
+          "resolved": {
+            "title": "Resolved",
+            "type": "boolean"
+          },
+          "thread_id": {
+            "description": "GitHub's review thread node id",
+            "title": "Thread Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id",
+          "resolved",
+          "outdated"
+        ],
+        "title": "ThreadInfo",
+        "type": "object"
+      },
+      "TranscriptLink": {
+        "description": "Where the session's review turns ran: the dpi session and the job task, in agent `main`.\n\nEvery turn of the job runs in that one conversation; the hub resolves the device from its\nnetwork tree by the session id.",
+        "properties": {
+          "agent": {
+            "description": "the agent (conversation) the job's turns run in",
+            "title": "Agent",
+            "type": "string"
+          },
+          "dpi_session": {
+            "description": "the dpi session's name",
+            "title": "Dpi Session",
+            "type": "string"
+          },
+          "dpi_session_id": {
+            "title": "Dpi Session Id",
+            "type": "string"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the durable job task",
+            "title": "Task Id"
+          }
+        },
+        "required": [
+          "dpi_session_id",
+          "dpi_session",
+          "task_id",
+          "agent"
+        ],
+        "title": "TranscriptLink",
+        "type": "object"
+      },
+      "TurnPlan": {
+        "properties": {
+          "action": {
+            "enum": [
+              "turn",
+              "skip",
+              "stop"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "files": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FileSpec"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "prompt": {
+            "default": "",
+            "title": "Prompt",
+            "type": "string"
+          },
+          "repo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepoPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "turn": {
+            "title": "Turn",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "turn",
+          "action"
+        ],
+        "title": "TurnPlan",
+        "type": "object"
+      },
+      "TurnReport": {
+        "description": "What the job posts after a turn. `events` is the hook's `out/events/turn-N.json`, passed through by Node.",
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "answerEntry": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answerentry"
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit"
+          },
+          "events": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Events"
+          },
+          "hooks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HooksResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inbound": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inbound"
+          },
+          "repo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepoResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "enum": [
+              "answered",
+              "unanswered",
+              "uncommitted",
+              "skipped",
+              "stopped",
+              "aborted"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "default": "",
+            "title": "Summary",
+            "type": "string"
+          },
+          "turn": {
+            "title": "Turn",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "turn",
+          "status"
+        ],
+        "title": "TurnReport",
+        "type": "object"
+      },
+      "TurnView": {
+        "description": "One ledger turn of the session.",
+        "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "reason": {
+            "description": "why the turn ran: review_requested, new_push, reviewer_note, ...",
+            "title": "Reason",
+            "type": "string"
+          },
+          "report_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the job's report status; None while the turn runs",
+            "title": "Report Status"
+          },
+          "turn": {
+            "title": "Turn",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "turn",
+          "reason",
+          "report_status"
+        ],
+        "title": "TurnView",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "Verdict": {
+        "enum": [
+          "approve",
+          "comment",
+          "request_changes"
+        ],
+        "title": "Verdict",
+        "type": "string"
+      },
+      "VerdictAck": {
+        "description": "The verdict result; only APPROVE and REQUEST_CHANGES reach GitHub.",
+        "properties": {
+          "label_id": {
+            "title": "Label Id",
+            "type": "string"
+          },
+          "review_id": {
+            "description": "GitHub's review id, when submitted",
+            "title": "Review Id",
+            "type": "string"
+          },
+          "status": {
+            "description": "done, or replayed when the verdict was already submitted",
+            "title": "Status",
+            "type": "string"
+          },
+          "submitted": {
+            "description": "true when a GitHub review was submitted; a COMMENT stays local",
+            "title": "Submitted",
+            "type": "boolean"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict"
+          }
+        },
+        "required": [
+          "status",
+          "verdict",
+          "submitted",
+          "review_id",
+          "label_id"
+        ],
+        "title": "VerdictAck",
+        "type": "object"
+      },
+      "VerdictBody": {
+        "description": "The review's verdict: APPROVE and REQUEST_CHANGES submit to GitHub, COMMENT stays local.",
+        "properties": {
+          "message": {
+            "default": "",
+            "description": "the review body sent to GitHub",
+            "title": "Message",
+            "type": "string"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict",
+            "description": "approve, comment, or request_changes"
+          }
+        },
+        "required": [
+          "verdict"
+        ],
+        "title": "VerdictBody",
+        "type": "object"
+      },
+      "WakeBody": {
+        "properties": {
+          "prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt"
+          }
+        },
+        "title": "WakeBody",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "wips review pages",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/eval/cases": {
+      "get": {
+        "operationId": "list_eval_cases",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "repo",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Repo"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lens",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lens"
+            }
+          },
+          {
+            "in": "query",
+            "name": "assessment",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Assessment"
+            }
+          },
+          {
+            "in": "query",
+            "name": "labeled",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Labeled"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kept",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kept"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pr_level",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pr Level"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Cases",
+        "tags": [
+          "eval"
+        ]
+      }
+    },
+    "/eval/cases/recompute-lenses": {
+      "post": {
+        "operationId": "recompute_eval_lenses",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecomputeAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Recompute Lenses",
+        "tags": [
+          "eval"
+        ]
+      }
+    },
+    "/eval/cases/suggestions": {
+      "post": {
+        "operationId": "suggest_eval_case_labels",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Suggest",
+        "tags": [
+          "eval"
+        ]
+      }
+    },
+    "/eval/cases/{case_id}": {
+      "put": {
+        "operationId": "upsert_eval_case",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseUpsertBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalCase"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upsert Case",
+        "tags": [
+          "eval"
+        ]
+      }
+    },
+    "/eval/cases/{case_id}/label": {
+      "delete": {
+        "operationId": "clear_eval_case_label",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Label",
+        "tags": [
+          "eval"
+        ]
+      },
+      "put": {
+        "operationId": "put_eval_case_label",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabelBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Label",
+        "tags": [
+          "eval"
+        ]
+      }
+    },
+    "/eval/runs": {
+      "post": {
+        "operationId": "post_eval_run",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunCreateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Run",
+        "tags": [
+          "eval"
+        ]
+      }
+    },
+    "/eval/runs/latest": {
+      "get": {
+        "operationId": "get_latest_eval_run",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Latest Run",
+        "tags": [
+          "eval"
+        ]
+      }
+    },
+    "/eval/runs/{run_id}": {
+      "get": {
+        "operationId": "get_eval_run",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Run",
+        "tags": [
+          "eval"
+        ]
+      }
+    },
+    "/peer-review/eval": {
+      "post": {
+        "operationId": "run_peer_review_eval",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalStartAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Eval Route",
+        "tags": [
+          "peer_review"
+        ]
+      }
+    },
+    "/peer-review/eval/{run_id}": {
+      "get": {
+        "operationId": "get_peer_review_eval_run",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalRun"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Eval Run",
+        "tags": [
+          "peer_review"
+        ]
+      }
+    },
+    "/peer-review/queue": {
+      "get": {
+        "operationId": "list_peer_review_queue",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Queue",
+        "tags": [
+          "peer_review"
+        ]
+      }
+    },
+    "/peer-review/requests": {
+      "get": {
+        "operationId": "list_peer_review_requests",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewRequestList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Requests Route",
+        "tags": [
+          "peer_review"
+        ]
+      }
+    },
+    "/peer-review/requests/{owner}/{name}/{number}/assess": {
+      "post": {
+        "operationId": "assess_peer_review_request",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "title": "Owner",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "title": "Number",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestAssessment"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Assess Route",
+        "tags": [
+          "peer_review"
+        ]
+      }
+    },
+    "/peer-review/start": {
+      "post": {
+        "operationId": "start_peer_review",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Route",
+        "tags": [
+          "peer_review"
+        ]
+      }
+    },
+    "/peer-review/versions": {
+      "get": {
+        "operationId": "get_review_versions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewVersionsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Review Versions",
+        "tags": [
+          "eval"
+        ]
+      }
+    },
+    "/peer-review/{session}": {
+      "get": {
+        "operationId": "get_peer_review_session",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session",
+            "required": true,
+            "schema": {
+              "title": "Session",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionReview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Session",
+        "tags": [
+          "peer_review"
+        ]
+      }
+    },
+    "/peer-review/{session}/findings": {
+      "post": {
+        "operationId": "add_peer_review_finding",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session",
+            "required": true,
+            "schema": {
+              "title": "Session",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddFindingBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddFindingAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Finding",
+        "tags": [
+          "peer_review"
+        ]
+      }
+    },
+    "/peer-review/{session}/findings/{finding_id}/actions": {
+      "post": {
+        "operationId": "act_on_peer_review_finding",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session",
+            "required": true,
+            "schema": {
+              "title": "Session",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "finding_id",
+            "required": true,
+            "schema": {
+              "title": "Finding Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Act",
+        "tags": [
+          "peer_review"
+        ]
+      }
+    },
+    "/peer-review/{session}/submit": {
+      "post": {
+        "operationId": "submit_peer_review",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session",
+            "required": true,
+            "schema": {
+              "title": "Session",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmitAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit",
+        "tags": [
+          "peer_review"
+        ]
+      }
+    },
+    "/peer-review/{session}/verdict": {
+      "post": {
+        "operationId": "submit_peer_review_verdict",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session",
+            "required": true,
+            "schema": {
+              "title": "Session",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerdictBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerdictAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verdict",
+        "tags": [
+          "peer_review"
+        ]
+      }
+    }
+  }
+}

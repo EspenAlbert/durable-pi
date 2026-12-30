@@ -237,6 +237,8 @@ watch([agentHandle, online], () => void refreshDetail(), { immediate: true });
 export const ui = reactive({
   error: "",
   toast: "",
+  /** An optional link on the toast: a hub route (starts with `/`) or an outside URL. */
+  toastLink: undefined as ToastLink | undefined,
   drawer: false,
   /** Narrow screens: the inspector opens over the chat instead of taking a column. */
   inspectorOverlay: false,
@@ -265,11 +267,15 @@ export type Dialog =
       run: (value: string) => Promise<unknown>;
     };
 
+export type ToastLink = { href: string; label: string };
+
 let toastTimer: ReturnType<typeof setTimeout>;
-export function notify(text: string) {
+export function notify(text: string, link?: ToastLink) {
   ui.toast = text;
+  ui.toastLink = link;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (ui.toast = ""), 4500);
+  // A toast with a link stays long enough to reach it.
+  toastTimer = setTimeout(() => ((ui.toast = ""), (ui.toastLink = undefined)), link ? 9000 : 4500);
 }
 
 export async function attempt<T>(fn: () => Promise<T>): Promise<T | undefined> {
