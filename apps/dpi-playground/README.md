@@ -4,6 +4,8 @@ The web interface of the Durable Agent Network. It runs no agents. The **hub** (
 
 See the [repository README](../../README.md) for screenshots, the network setup and the demo.
 
+The FE also holds the **review pages** for WIPS peer reviews: a queue, a review page per session, and an eval-case labeling page. They are clients of the WIPS review API, reached through the hub's `/api/wips` proxy, so a review links to its agent transcript on the same origin.
+
 ## Run
 
 ```bash
@@ -21,6 +23,21 @@ npm run dev                          # Vite middleware with hot reload (no build
 | `--host` / `DPI_HUB_HOST` | `127.0.0.1` | bind address. Anything else lets the network drive every device the hub holds tokens for |
 | `DPI_HOME` | `~/.dpi` | where `network.sqlite` lives |
 | `DPI_NETWORK_FILE` | `dpi-network.yaml`, found by walking up from the app | devices seeded into the registry at boot |
+| `DPI_HUB_WIPS_URL` | `http://127.0.0.1:4790` | the WIPS server the review pages call through `/api/wips` |
+
+## Routes
+
+Every view has a URL; the hub serves `index.html` for any path, so each one loads directly.
+
+| Path | View |
+|---|---|
+| `/` | the network tree, inspector and agent view |
+| `/devices/:device/sessions/:session/conversations/:conversation` | the same, with that conversation (agent) selected; selecting another agent updates the URL |
+| `/peer-review` | the review queue: sessions with open findings (the count is in the tab title), the polled review requests with `Assess` and `Start review`, and a field to start a review of any PR |
+| `/peer-review/:session` | one review: the PR summary and assessments, a card per finding with post / edit and post / reject / severity, a missed-finding form, the finish panel (verdict, note, next turn or now), the earlier threads on a follow-up, and links to the turns' transcripts |
+| `/eval/cases?repo=&lens=&unlabeled=1` | eval-case labeling: keep and severity per case, saved on every click |
+
+The review page's keys: `j`/`k` move, `p` post, `e` edit (`Enter` posts), `r` then `1`/`2`/`3` reject, `s` then `1`/`2`/`3` severity, `m` missed finding, `v` finish. The labeling page's: `j`/`k`, `y`/`n` keep, `1`/`2`/`3` severity, `a` accept.
 
 ## Hub API
 
@@ -32,14 +49,16 @@ npm run dev                          # Vite middleware with hot reload (no build
 | `GET /api/stream` | the tab's SSE connection. The first frame carries its `streamId` |
 | `PUT /api/stream/:streamId {subs}` | `<dev>/device?docs=…`, `<dev>/session/<sid>`, `<dev>/agent/<sid>/<aid>?docs=…`. Up to 20 keys. `network` is always on |
 | `ALL /api/devices/:id/v1/*` | REST proxy with the device token injected. Answers 503 while the device is not online and 502 when it does not answer. Paths ending in `/events` answer 400: streams go through `/api/stream` |
+| `ALL /api/wips/*` | proxy to WIPS (`DPI_HUB_WIPS_URL`) for the review pages. WIPS errors pass through; a WIPS that does not answer is a 502 `offline` |
 
 `guard.ts` rejects unknown Host headers (DNS rebinding), cross-origin requests and non-JSON writes.
 
 ## Layout
 
 ```text
-apps/dpi-playground-hub/src/   main (routes, options), monitor (status machine per device), proxy, mux, guard, seed
+apps/dpi-playground-hub/src/   main (routes, options), monitor (status machine per device), proxy, wips (the WIPS proxy), mux, guard, seed
 apps/dpi-playground-fe/src/
+  Root.vue, router.ts           the router root (every view, plus the toast) and the routes
   App.vue                       top bar; network tree | inspector | agent view; help and path dialogs
   client/                       stream.ts (one EventSource, named slots), hub.ts, composables.ts, store.ts,
                                 commands.ts (slash commands), jobs.ts (durable job runs),
@@ -48,7 +67,12 @@ apps/dpi-playground-fe/src/
                                 Inspector tabs: Session (ContextBar), State (StateEditor), Tasks (TasksPanel),
                                   Tools, Extend (ExtensionsPanel),
                                 AgentView + TranscriptItem + JobCard + Composer,
-                                NewSessionDialog + DirBrowser, PromptDialog, ModelPicker
+                                NewSessionDialog + DirBrowser, PromptDialog, ModelPicker,
+                                WipsShell (the review pages' frame)
+  views/                        ReviewQueue, ReviewPage, EvalCases
+  wips/                         api.ts (one function per WIPS route), generated/ (`just wips-page-client`
+                                in the py-src workspace; do not edit), keys.ts, links.ts, queue.ts,
+                                transcript.ts, format.ts, review.css
   style.css, network.css, jobs.css, extensions.css
 tests/                          hub.test.ts, network-ui.mjs, device-ui.mjs, agent-features.mjs,
                                 browser-close.mjs, e2e-network.mjs

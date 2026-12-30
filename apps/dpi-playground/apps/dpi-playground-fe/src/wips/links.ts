@@ -31,3 +31,11 @@ export function codeUrl(repo: string, sha: string, path: string, start?: number,
 /** A review thread, by the comment id the post returned. */
 export const threadUrl = (repo: string, number: number, commentId: string) =>
   `${prUrl(repo, number)}#discussion_r${commentId}`;
+
+/** `owner/repo#N` from that form or a GitHub PR URL; undefined when the text is neither. */
+export function parsePr(text: string): string | undefined {
+  const value = text.trim();
+  const url = /^https?:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/.exec(value);
+  if (url) return `${url[1]}#${url[2]}`;
+  return /^[\w.-]+\/[\w.-]+#\d+$/.test(value) ? value : undefined;
+}

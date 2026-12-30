@@ -7,7 +7,7 @@ import WipsShell from "../components/WipsShell.vue";
 import { notify } from "../client/store";
 import { SEVERITIES, wips, type ReviewRequest } from "../wips/api";
 import { age } from "../wips/format";
-import { prUrl, reviewRoute } from "../wips/links";
+import { parsePr, prUrl, reviewRoute } from "../wips/links";
 import { useQueue } from "../wips/queue";
 
 const { queue, queueError, queueLoaded, refreshQueue } = useQueue();
@@ -65,21 +65,31 @@ async function assess(request: ReviewRequest) {
   }
 }
 
-async function start(request: ReviewRequest) {
-  busy.value[request.pr] = "start";
+async function startPr(pr: string) {
+  busy.value[pr] = "start";
   try {
-    const result = await wips.start(request.pr);
+    const result = await wips.start(pr);
     const text =
       result.status === "started"
-        ? `${request.pr}: review started (turn ${result.turn ?? "?"}).`
-        : `${request.pr}: ${result.status}.`;
+        ? `${pr}: review started (turn ${result.turn ?? "?"}).`
+        : `${pr}: ${result.status}.`;
     notify(text, { href: reviewRoute(result.session), label: "Open review" });
     await Promise.all([refreshRequests(), refreshQueue()]);
+    return true;
   } catch (e) {
-    notify(`${request.pr}: ${(e as Error).message}`);
+    notify(`${pr}: ${(e as Error).message}`);
+    return false;
   } finally {
-    busy.value[request.pr] = undefined;
+    busy.value[pr] = undefined;
   }
+}
+const start = (request: ReviewRequest) => startPr(request.pr);
+
+// Any PR, requested or not: the start route applies no org or fork check.
+const manual = ref("");
+const manualPr = computed(() => parsePr(manual.value));
+async function startManual() {
+  if (manualPr.value && (await startPr(manualPr.value))) manual.value = "";
 }
 
 const refreshing = ref(false);
@@ -124,6 +134,18 @@ async function refreshAll() {
         <h1>Review requests</h1>
         <span class="muted">auto start {{ autoStart ? "on" : "off" }}</span>
       </header>
+      <form class="wips-filters" @submit.prevent="startManual">
+        <label
+          >Start a review of any PR
+          <input
+            v-model="manual"
+            size="48"
+            placeholder="owner/repo#N or https://github.com/…/pull/N"
+        /></label>
+        <button class="primary small" type="submit" :disabled="!manualPr || !!busy[manualPr]">
+          <Play :size="16" />Start review
+        </button>
+      </form>
       <p v-if="requestsError" class="wips-error">{{ requestsError }}</p>
       <p v-else-if="!requests.length" class="muted">The last poll found no open review request.</p>
       <ul class="wips-rows">
