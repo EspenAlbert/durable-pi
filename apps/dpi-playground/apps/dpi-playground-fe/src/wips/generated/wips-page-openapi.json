@@ -681,6 +681,53 @@
         "title": "CheckResult",
         "type": "object"
       },
+      "DeleteAck": {
+        "description": "What a delete removed. Start the PR again to review it from turn 1.",
+        "properties": {
+          "dpi_sessions": {
+            "description": "the archived dpi session ids: the recorded one and any with its name",
+            "items": {
+              "type": "string"
+            },
+            "title": "Dpi Sessions",
+            "type": "array"
+          },
+          "labels_archived": {
+            "description": "labels moved to `{session}@deleted-{time}`, kept for the ledger",
+            "title": "Labels Archived",
+            "type": "integer"
+          },
+          "session": {
+            "title": "Session",
+            "type": "string"
+          },
+          "status": {
+            "description": "deleted",
+            "title": "Status",
+            "type": "string"
+          },
+          "turns": {
+            "description": "the turn records removed",
+            "title": "Turns",
+            "type": "integer"
+          },
+          "workspace": {
+            "description": "the removed workspace folder (clone included); empty when there was none",
+            "title": "Workspace",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "session",
+          "dpi_sessions",
+          "turns",
+          "labels_archived",
+          "workspace"
+        ],
+        "title": "DeleteAck",
+        "type": "object"
+      },
       "ErrorBody": {
         "description": "Every error a WIPS route returns (D23: always a JSON object).",
         "properties": {
@@ -972,6 +1019,26 @@
             },
             "title": "Unmatched Findings",
             "type": "object"
+          },
+          "wall_time": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WallTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "wall_time_before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WallTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -1408,6 +1475,17 @@
             "title": "Repo",
             "type": "string"
           },
+          "wall_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wall Seconds"
+          },
           "wips_run_id": {
             "default": "",
             "title": "Wips Run Id",
@@ -1802,6 +1880,16 @@
             "title": "Dropped",
             "type": "integer"
           },
+          "error": {
+            "default": "",
+            "title": "Error",
+            "type": "string"
+          },
+          "findings": {
+            "default": 0,
+            "title": "Findings",
+            "type": "integer"
+          },
           "reason": {
             "default": "",
             "title": "Reason",
@@ -1811,7 +1899,8 @@
             "enum": [
               "accepted",
               "recorded",
-              "duplicate"
+              "duplicate",
+              "failed"
             ],
             "title": "Status",
             "type": "string"
@@ -1957,6 +2046,23 @@
         "title": "RequestAssessment",
         "type": "object"
       },
+      "ReviewList": {
+        "properties": {
+          "reviews": {
+            "description": "every review session, by session id",
+            "items": {
+              "$ref": "#/components/schemas/ReviewSummary"
+            },
+            "title": "Reviews",
+            "type": "array"
+          }
+        },
+        "required": [
+          "reviews"
+        ],
+        "title": "ReviewList",
+        "type": "object"
+      },
       "ReviewRequestList": {
         "properties": {
           "auto_start": {
@@ -2048,6 +2154,66 @@
           "assessment"
         ],
         "title": "ReviewRequestView",
+        "type": "object"
+      },
+      "ReviewSummary": {
+        "description": "One review session on the overview, whether or not it needs the user.",
+        "properties": {
+          "author": {
+            "title": "Author",
+            "type": "string"
+          },
+          "dpi_session_id": {
+            "description": "the dpi session WIPS recorded for the job; empty before the spawn",
+            "title": "Dpi Session Id",
+            "type": "string"
+          },
+          "last_review_turn": {
+            "description": "the last turn that stored findings; 0 before the first",
+            "title": "Last Review Turn",
+            "type": "integer"
+          },
+          "open_findings": {
+            "description": "findings still `new`",
+            "title": "Open Findings",
+            "type": "integer"
+          },
+          "pr": {
+            "description": "`owner/repo#N`",
+            "title": "Pr",
+            "type": "string"
+          },
+          "session": {
+            "title": "Session",
+            "type": "string"
+          },
+          "status": {
+            "description": "the workflow session's status (active, suspended, terminated); none before one",
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "turns": {
+            "description": "the turns reserved so far",
+            "title": "Turns",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session",
+          "pr",
+          "title",
+          "author",
+          "status",
+          "turns",
+          "last_review_turn",
+          "open_findings",
+          "dpi_session_id"
+        ],
+        "title": "ReviewSummary",
         "type": "object"
       },
       "ReviewVersions": {
@@ -2592,7 +2758,7 @@
         "type": "object"
       },
       "TranscriptLink": {
-        "description": "Where the session's review turns ran: the dpi session and the job task, in agent `main`.\n\nEvery turn of the job runs in that one conversation; the hub resolves the device from its\nnetwork tree by the session id.",
+        "description": "Where the session's review turns ran: the dpi session and the job task, in agent `main`.\n\nEvery turn of the job runs in that one conversation; the hub resolves the device from its\nnetwork tree by the session id. A recreated session (same name, new id) holds none of them.",
         "properties": {
           "agent": {
             "description": "the agent (conversation) the job's turns run in",
@@ -2619,13 +2785,19 @@
             ],
             "description": "the durable job task",
             "title": "Task Id"
+          },
+          "workspace": {
+            "description": "the job's working directory: the workspace root, with the PR clone inside",
+            "title": "Workspace",
+            "type": "string"
           }
         },
         "required": [
           "dpi_session_id",
           "dpi_session",
           "task_id",
-          "agent"
+          "agent",
+          "workspace"
         ],
         "title": "TranscriptLink",
         "type": "object"
@@ -2942,6 +3114,36 @@
           }
         },
         "title": "WakeBody",
+        "type": "object"
+      },
+      "WallTime": {
+        "additionalProperties": true,
+        "description": "The wall time of a set of review inputs.",
+        "properties": {
+          "inputs": {
+            "title": "Inputs",
+            "type": "integer"
+          },
+          "median_seconds": {
+            "title": "Median Seconds",
+            "type": "number"
+          },
+          "slowest_input_id": {
+            "title": "Slowest Input Id",
+            "type": "string"
+          },
+          "slowest_seconds": {
+            "title": "Slowest Seconds",
+            "type": "number"
+          }
+        },
+        "required": [
+          "inputs",
+          "median_seconds",
+          "slowest_seconds",
+          "slowest_input_id"
+        ],
+        "title": "WallTime",
         "type": "object"
       }
     }
@@ -3576,6 +3778,27 @@
         ]
       }
     },
+    "/peer-review/reviews": {
+      "get": {
+        "operationId": "list_peer_reviews",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Reviews Route",
+        "tags": [
+          "peer_review"
+        ]
+      }
+    },
     "/peer-review/start": {
       "post": {
         "operationId": "start_peer_review",
@@ -3639,6 +3862,46 @@
       }
     },
     "/peer-review/{session}": {
+      "delete": {
+        "operationId": "delete_peer_review",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session",
+            "required": true,
+            "schema": {
+              "title": "Session",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Route",
+        "tags": [
+          "peer_review"
+        ]
+      },
       "get": {
         "operationId": "get_peer_review_session",
         "parameters": [

@@ -5,6 +5,7 @@ import type { components, paths } from "./generated/wips-page-api";
 
 export type Schemas = components["schemas"];
 export type QueueItem = Schemas["QueueItem"];
+export type ReviewSummary = Schemas["ReviewSummary"];
 export type ReviewRequest = Schemas["ReviewRequestView"];
 export type RequestAssessment = Schemas["RequestAssessment"];
 export type SessionReview = Schemas["SessionReview"];
@@ -104,6 +105,9 @@ export const wips = {
     });
   },
   start: (pr: string) => call("post", "/peer-review/start", { body: { pr } }),
+  reviews: () => call("get", "/peer-review/reviews"),
+  deleteReview: (session: string) =>
+    call("delete", "/peer-review/{session}", { params: { session } }),
   session: (session: string) => call("get", "/peer-review/{session}", { params: { session } }),
   act: (session: string, findingId: string, body: Schemas["ActionBody"]) =>
     call("post", "/peer-review/{session}/findings/{finding_id}/actions", {

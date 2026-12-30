@@ -5,10 +5,13 @@
 import { computed, nextTick, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import {
+  Bot,
   CircleCheck,
   CircleDot,
   ExternalLink,
   FileWarning,
+  FolderCode,
+  Pencil,
   Plus,
   ScrollText,
   Send,
@@ -31,7 +34,7 @@ import {
 } from "../wips/api";
 import { useKeys } from "../wips/keys";
 import { humanize, lines } from "../wips/format";
-import { codeUrl, prUrl, reviewQueueRoute, reviewRoute, threadUrl } from "../wips/links";
+import { codeUrl, prUrl, reviewQueueRoute, reviewRoute, threadUrl, zedUrl } from "../wips/links";
 import { nextSession, refreshQueue } from "../wips/queue";
 import { transcriptRoute } from "../wips/transcript";
 
@@ -43,6 +46,8 @@ const loadError = ref("");
 const drafts = reactive<Record<string, string>>({});
 const cardErrors = reactive<Record<string, string>>({});
 const busy = reactive<Record<string, boolean>>({});
+/** The cards whose message shows as a textarea; the others show it rendered as markdown. */
+const editing = reactive<Record<string, boolean>>({});
 const current = ref<string>();
 const transcript = ref<string>();
 
@@ -98,6 +103,26 @@ const facts = computed(() =>
   ),
 );
 const draft = (f: FindingView) => drafts[f.finding_id] ?? f.message;
+
+/** Grow a textarea to its text, so a long message never scrolls inside the card. */
+function fit(field: HTMLTextAreaElement) {
+  field.style.height = "auto";
+  field.style.height = `${field.scrollHeight + 2}px`;
+}
+
+/** Switch the card to its textarea, sized to the message, with the cursor at the end. */
+function edit(f: FindingView) {
+  if (f.status !== "new") return;
+  current.value = f.finding_id;
+  editing[f.finding_id] = true;
+  void nextTick(() => {
+    const field = document.getElementById(`msg-${f.finding_id}`) as HTMLTextAreaElement | null;
+    if (!field) return;
+    fit(field);
+    field.focus();
+    field.setSelectionRange(field.value.length, field.value.length);
+  });
+}
 const edited = (f: FindingView) => draft(f).trim() !== f.message.trim();
 const repo = computed(() => review.value?.repo ?? "");
 const prNumber = computed(() => review.value?.pr_number ?? 0);
@@ -129,6 +154,7 @@ async function run(f: FindingView, action: () => Promise<void>, moveOn = true) {
     await action();
     await load();
     delete drafts[f.finding_id];
+    delete editing[f.finding_id];
     if (moveOn) advance(f.finding_id);
   } catch (e) {
     cardErrors[f.finding_id] = (e as Error).message;
@@ -274,7 +300,7 @@ watch(
   () => props.session,
   async () => {
     review.value = undefined;
-    for (const store of [drafts, cardErrors, busy])
+    for (const store of [drafts, cardErrors, busy, editing])
       for (const key of Object.keys(store)) delete store[key];
     current.value = undefined;
     finish.note = "";
@@ -308,11 +334,7 @@ const { pending } = useKeys(
     j: () => move(1),
     k: () => move(-1),
     p: onCurrent(post),
-    e: onCurrent((f) => {
-      const field = document.getElementById(`msg-${f.finding_id}`) as HTMLTextAreaElement | null;
-      field?.focus();
-      field?.setSelectionRange(field.value.length, field.value.length);
-    }),
+    e: onCurrent(edit),
     ...Object.fromEntries(
       REJECT_REASONS.map((reason, i) => [`r ${i + 1}`, onCurrent((f) => reject(f, reason))]),
     ),
@@ -334,7 +356,12 @@ const { pending } = useKeys(
       (e.target as HTMLElement).blur();
       if (f) void post(f);
     },
-    Escape: (e) => (e.target as HTMLElement).blur(),
+    Escape: (e) => {
+      const target = e.target as HTMLElement;
+      // Esc leaves a message's edit mode; the draft stays, rendered, and "Edit & post" sends it.
+      if (target.id.startsWith("msg-")) delete editing[target.id.slice("msg-".length)];
+      target.blur();
+    },
   }),
 );
 const reasonLabel: Record<RejectReason, string> = {
@@ -359,6 +386,22 @@ const reasonLabel: Record<RejectReason, string> = {
           <code>{{ review.head_sha.slice(0, 8) }}</code>
           <span v-if="followup" class="wips-badge"
             >follow-up · turn {{ review.last_review_turn }}</span
+          >
+        </p>
+        <p v-if="review.transcript" class="wips-open">
+          <RouterLink v-if="transcript" :to="transcript" title="The review agent's conversation"
+            ><Bot :size="15" />Open in durable-pi</RouterLink
+          >
+          <span v-else class="muted" :title="review.transcript.dpi_session"
+            >the dpi session that ran these turns ({{
+              review.transcript.dpi_session_id.slice(0, 8)
+            }}…) is on no hub device</span
+          >
+          <a
+            v-if="review.transcript.workspace"
+            :href="zedUrl(review.transcript.workspace)"
+            :title="review.transcript.workspace"
+            ><FolderCode :size="15" />Open workspace in Zed</a
           >
         </p>
         <p class="wips-assessment">
@@ -410,8 +453,11 @@ const reasonLabel: Record<RejectReason, string> = {
             <RouterLink v-if="transcript" :to="transcript"
               ><ScrollText :size="15" />transcript</RouterLink
             >
-            <span v-else-if="review.transcript" class="muted" :title="review.transcript.dpi_session"
-              >transcript: no hub device holds {{ review.transcript.dpi_session }}</span
+            <span
+              v-else-if="review.transcript"
+              class="muted"
+              :title="review.transcript.dpi_session_id"
+              >transcript gone</span
             >
           </li>
         </ul>
@@ -463,18 +509,37 @@ const reasonLabel: Record<RejectReason, string> = {
             /></a>
           </header>
           <textarea
+            v-if="editing[f.finding_id]"
             :id="`msg-${f.finding_id}`"
             class="wips-message"
             :value="draft(f)"
-            :disabled="f.status !== 'new' || busy[f.finding_id]"
-            :rows="Math.min(10, Math.max(2, draft(f).split('\n').length + 1))"
-            @input="drafts[f.finding_id] = ($event.target as HTMLTextAreaElement).value"
+            :disabled="busy[f.finding_id]"
+            @input="
+              drafts[f.finding_id] = ($event.target as HTMLTextAreaElement).value;
+              fit($event.target as HTMLTextAreaElement);
+            "
             @focus="current = f.finding_id"
+          />
+          <div
+            v-else
+            class="wips-message-md"
+            :title="f.status === 'new' ? 'Double-click or e to edit' : undefined"
+            @dblclick="edit(f)"
+            v-html="markdown(draft(f))"
           />
           <footer class="wips-card-actions">
             <template v-if="f.status === 'new'">
               <button class="primary small" :disabled="busy[f.finding_id]" @click.stop="post(f)">
                 <Send :size="15" />{{ edited(f) ? "Edit & post" : "Post" }}
+              </button>
+              <button
+                v-if="!editing[f.finding_id]"
+                class="secondary"
+                :disabled="busy[f.finding_id]"
+                title="e"
+                @click.stop="edit(f)"
+              >
+                <Pencil :size="14" />Edit
               </button>
               <span class="wips-group">
                 <span class="muted">reject</span>
@@ -524,7 +589,7 @@ const reasonLabel: Record<RejectReason, string> = {
               f.thread ? (f.thread.resolved ? "resolved" : "open") : "state unknown"
             }}</span>
             <span v-if="f.thread?.outdated" class="wips-badge warn">outdated</span>
-            <span class="wips-thread-message">{{ f.message }}</span>
+            <div class="wips-thread-message wips-message-md" v-html="markdown(f.message)" />
           </li>
         </ul>
       </section>
@@ -585,7 +650,7 @@ const reasonLabel: Record<RejectReason, string> = {
             <li v-for="f in review.dropped" :key="f.finding_id">
               <code>{{ f.path }}:{{ lines(f.start_line, f.end_line) }}</code>
               <span class="wips-badge">{{ humanize(f.drop_reason ?? "") }}</span>
-              <span class="wips-thread-message">{{ f.message }}</span>
+              <div class="wips-thread-message wips-message-md" v-html="markdown(f.message)" />
             </li>
           </ul>
         </details>

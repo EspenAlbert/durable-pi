@@ -331,6 +331,16 @@
             "title": "Dropped",
             "type": "integer"
           },
+          "error": {
+            "default": "",
+            "title": "Error",
+            "type": "string"
+          },
+          "findings": {
+            "default": 0,
+            "title": "Findings",
+            "type": "integer"
+          },
           "reason": {
             "default": "",
             "title": "Reason",
@@ -340,7 +350,8 @@
             "enum": [
               "accepted",
               "recorded",
-              "duplicate"
+              "duplicate",
+              "failed"
             ],
             "title": "Status",
             "type": "string"

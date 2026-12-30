@@ -33,11 +33,11 @@ Every view has a URL; the hub serves `index.html` for any path, so each one load
 |---|---|
 | `/` | the network tree, inspector and agent view |
 | `/devices/:device/sessions/:session/conversations/:conversation` | the same, with that conversation (agent) selected; selecting another agent updates the URL |
-| `/peer-review` | the review queue: sessions with open findings (the count is in the tab title), the polled review requests with `Assess` and `Start review`, and a field to start a review of any PR |
-| `/peer-review/:session` | one review: the PR summary and assessments, a card per finding with post / edit and post / reject / severity, a missed-finding form, the finish panel (verdict, note, next turn or now), the earlier threads on a follow-up, and links to the turns' transcripts |
+| `/peer-review` | the review queue: sessions with open findings (the count is in the tab title), the polled review requests with `Assess` and `Start review`, a field to start a review of any PR, and every review. Each row with a review (in the queue, the requests and the list of all reviews) has `Delete` (archives its durable-pi session and removes the review and its workspace, so a new start clones again and begins at turn 1) |
+| `/peer-review/:session` | one review: links that open the review agent's conversation here and its workspace (the PR clone, `review/`, `out/`) in Zed through `zed://file/…`, the PR summary and assessments, a card per finding with its message rendered as markdown and post / edit and post / reject / severity, a missed-finding form, the finish panel (verdict, note, next turn or now), the earlier threads on a follow-up, and links to the turns' transcripts |
 | `/eval/cases?repo=&lens=&unlabeled=1` | eval-case labeling: keep and severity per case, saved on every click |
 
-The review page's keys: `j`/`k` move, `p` post, `e` edit (`Enter` posts), `r` then `1`/`2`/`3` reject, `s` then `1`/`2`/`3` severity, `m` missed finding, `v` finish. The labeling page's: `j`/`k`, `y`/`n` keep, `1`/`2`/`3` severity, `a` accept.
+The review page's keys: `j`/`k` move, `p` post, `e` edit (or double-click the message; `Enter` posts, `Esc` keeps the draft and shows it rendered), `r` then `1`/`2`/`3` reject, `s` then `1`/`2`/`3` severity, `m` missed finding, `v` finish. The labeling page's: `j`/`k`, `y`/`n` keep, `1`/`2`/`3` severity, `a` accept.
 
 ## Hub API
 

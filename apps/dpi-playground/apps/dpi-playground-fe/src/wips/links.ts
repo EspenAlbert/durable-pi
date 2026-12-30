@@ -17,6 +17,13 @@ export function evalCasesRoute(
 export const conversationRoute = (device: string, session: string, conversation: number) =>
   `/devices/${encodeURIComponent(device)}/sessions/${encodeURIComponent(session)}/conversations/${conversation}`;
 
+/**
+ * Opens a folder in Zed through its URL scheme (`zed://file/<absolute path>`). The browser hands
+ * the URL to the app, so it opens on the machine running the browser: the right one for a local
+ * device, where the workspace lives.
+ */
+export const zedUrl = (path: string) => `zed://file${encodeURI(path)}`;
+
 const github = "https://github.com";
 
 export const prUrl = (repo: string, number: number) => `${github}/${repo}/pull/${number}`;

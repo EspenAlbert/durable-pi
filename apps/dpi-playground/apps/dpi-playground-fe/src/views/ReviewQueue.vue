@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// The queue: sessions with findings that need me, and the open review requests WIPS polled.
-// The tab title carries the open count; both lists refetch every minute.
+// The queue: sessions with findings that need me, the open review requests WIPS polled, and every
+// review session, each with a delete. The tab title carries the open count; the lists refetch
+// every minute.
 import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from "vue";
-import { ExternalLink, Play, RefreshCw, ScanSearch } from "lucide-vue-next";
+import { ExternalLink, Play, RefreshCw, ScanSearch, Trash2 } from "lucide-vue-next";
 import WipsShell from "../components/WipsShell.vue";
 import { notify } from "../client/store";
-import { SEVERITIES, wips, type ReviewRequest } from "../wips/api";
+import { SEVERITIES, wips, type ReviewRequest, type ReviewSummary } from "../wips/api";
 import { age } from "../wips/format";
 import { parsePr, prUrl, reviewRoute } from "../wips/links";
 import { useQueue } from "../wips/queue";
@@ -27,10 +28,53 @@ async function refreshRequests() {
   }
 }
 
+const reviews = ref<ReviewSummary[]>([]);
+const reviewsError = ref("");
+const deleting = ref<Record<string, boolean>>({});
+
+async function refreshReviews() {
+  try {
+    reviews.value = (await wips.reviews()).reviews;
+    reviewsError.value = "";
+  } catch (e) {
+    reviewsError.value = (e as Error).message;
+  }
+}
+
+/** Every row with a review deletes it: the queue rows, the requests with a session, all reviews. */
+async function remove(review: { session: string; pr: string }) {
+  const ok = window.confirm(
+    `Delete the review of ${review.pr}?\n\n` +
+      "This archives its durable-pi session (stopping a running turn) and removes its findings, " +
+      "turns and its workspace, PR clone included. Your labels are kept aside and eval cases stay. " +
+      "Start the PR again to review it from turn 1 (the clone and installs run again).",
+  );
+  if (!ok) return;
+  deleting.value[review.session] = true;
+  try {
+    const result = await wips.deleteReview(review.session);
+    const archived = result.dpi_sessions.length
+      ? `archived ${result.dpi_sessions.length} durable-pi session(s)`
+      : "no durable-pi session to archive";
+    const workspace = result.workspace ? "workspace removed" : "no workspace";
+    notify(`${review.pr} deleted: ${archived}, ${workspace}, ${result.turns} turns removed.`);
+    manual.value = review.pr; // one click on "Start review" reviews it again
+    await Promise.all([refreshReviews(), refreshRequests(), refreshQueue()]);
+  } catch (e) {
+    notify(`${review.pr}: ${(e as Error).message}`);
+  } finally {
+    deleting.value[review.session] = false;
+  }
+}
+
 let timer: ReturnType<typeof setInterval>;
 onMounted(() => {
   void refreshRequests();
-  timer = setInterval(() => void refreshRequests(), 60_000);
+  void refreshReviews();
+  timer = setInterval(() => {
+    void refreshRequests();
+    void refreshReviews();
+  }, 60_000);
 });
 onBeforeUnmount(() => {
   clearInterval(timer);
@@ -74,7 +118,7 @@ async function startPr(pr: string) {
         ? `${pr}: review started (turn ${result.turn ?? "?"}).`
         : `${pr}: ${result.status}.`;
     notify(text, { href: reviewRoute(result.session), label: "Open review" });
-    await Promise.all([refreshRequests(), refreshQueue()]);
+    await Promise.all([refreshRequests(), refreshQueue(), refreshReviews()]);
     return true;
   } catch (e) {
     notify(`${pr}: ${(e as Error).message}`);
@@ -95,7 +139,7 @@ async function startManual() {
 const refreshing = ref(false);
 async function refreshAll() {
   refreshing.value = true;
-  await Promise.all([refreshQueue(), refreshRequests()]);
+  await Promise.all([refreshQueue(), refreshRequests(), refreshReviews()]);
   refreshing.value = false;
 }
 </script>
@@ -125,6 +169,14 @@ async function refreshAll() {
               >{{ c.n }} {{ c.s }}</span
             >
           </span>
+          <button
+            class="secondary danger"
+            :disabled="deleting[item.session]"
+            title="Archive the durable-pi session and remove the review and its workspace"
+            @click="remove(item)"
+          >
+            <Trash2 :size="15" />{{ deleting[item.session] ? "Deleting…" : "Delete" }}
+          </button>
         </li>
       </ul>
     </section>
@@ -171,12 +223,19 @@ async function refreshAll() {
           <span :class="['wips-badge', request.auto_start_ok ? 'ok' : 'warn']">{{
             request.auto_start_ok ? "auto start ok" : "manual only"
           }}</span>
-          <RouterLink
-            v-if="request.has_session"
-            class="secondary"
-            :to="reviewRoute(request.session)"
-            >Open review</RouterLink
-          >
+          <template v-if="request.has_session">
+            <RouterLink class="secondary" :to="reviewRoute(request.session)"
+              >Open review</RouterLink
+            >
+            <button
+              class="secondary danger"
+              :disabled="deleting[request.session]"
+              title="Archive the durable-pi session and remove the review and its workspace"
+              @click="remove(request)"
+            >
+              <Trash2 :size="15" />{{ deleting[request.session] ? "Deleting…" : "Delete" }}
+            </button>
+          </template>
           <template v-else>
             <button class="secondary" :disabled="!!busy[request.pr]" @click="assess(request)">
               <ScanSearch :size="16" />{{ busy[request.pr] === "assess" ? "Assessing…" : "Assess" }}
@@ -185,6 +244,37 @@ async function refreshAll() {
               <Play :size="16" />{{ busy[request.pr] === "start" ? "Starting…" : "Start review" }}
             </button>
           </template>
+        </li>
+      </ul>
+    </section>
+
+    <section class="wips-section">
+      <header class="wips-section-head">
+        <h1>All reviews</h1>
+        <span class="muted">delete one to review its PR again from turn 1</span>
+      </header>
+      <p v-if="reviewsError" class="wips-error">{{ reviewsError }}</p>
+      <p v-else-if="!reviews.length" class="muted">No review sessions.</p>
+      <ul class="wips-rows">
+        <li v-for="review in reviews" :key="review.session" class="wips-row">
+          <RouterLink :to="reviewRoute(review.session)" class="wips-row-main">
+            <strong>{{ review.title || review.pr }}</strong>
+            <span class="muted"
+              >{{ review.pr }} · {{ review.author }} · {{ review.status }} · {{ review.turns }}
+              {{ review.turns === 1 ? "turn" : "turns" }} · {{ review.open_findings }} open</span
+            >
+          </RouterLink>
+          <code v-if="review.dpi_session_id" class="muted" :title="review.dpi_session_id">{{
+            review.dpi_session_id.slice(0, 8)
+          }}</code>
+          <button
+            class="secondary danger"
+            :disabled="deleting[review.session]"
+            title="Archive the durable-pi session and remove the review"
+            @click="remove(review)"
+          >
+            <Trash2 :size="15" />{{ deleting[review.session] ? "Deleting…" : "Delete" }}
+          </button>
         </li>
       </ul>
     </section>

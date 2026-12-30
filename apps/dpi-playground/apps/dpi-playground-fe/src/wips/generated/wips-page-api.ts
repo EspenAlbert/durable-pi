@@ -226,6 +226,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/peer-review/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reviews Route */
+        get: operations["list_peer_reviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/peer-review/start": {
         parameters: {
             query?: never;
@@ -271,7 +288,8 @@ export interface paths {
         get: operations["get_peer_review_session"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete Route */
+        delete: operations["delete_peer_review"];
         options?: never;
         head?: never;
         patch?: never;
@@ -749,6 +767,39 @@ export interface components {
             tail: string;
         };
         /**
+         * DeleteAck
+         * @description What a delete removed. Start the PR again to review it from turn 1.
+         */
+        DeleteAck: {
+            /**
+             * Dpi Sessions
+             * @description the archived dpi session ids: the recorded one and any with its name
+             */
+            dpi_sessions: string[];
+            /**
+             * Labels Archived
+             * @description labels moved to `{session}@deleted-{time}`, kept for the ledger
+             */
+            labels_archived: number;
+            /** Session */
+            session: string;
+            /**
+             * Status
+             * @description deleted
+             */
+            status: string;
+            /**
+             * Turns
+             * @description the turn records removed
+             */
+            turns: number;
+            /**
+             * Workspace
+             * @description the removed workspace folder (clone included); empty when there was none
+             */
+            workspace: string;
+        };
+        /**
          * ErrorBody
          * @description Every error a WIPS route returns (D23: always a JSON object).
          */
@@ -891,6 +942,8 @@ export interface components {
             unmatched_findings?: {
                 [key: string]: number;
             };
+            wall_time?: components["schemas"]["WallTime"] | null;
+            wall_time_before?: components["schemas"]["WallTime"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -1124,6 +1177,8 @@ export interface components {
             input_id: string;
             /** Repo */
             repo: string;
+            /** Wall Seconds */
+            wall_seconds?: number | null;
             /**
              * Wips Run Id
              * @default
@@ -1350,6 +1405,16 @@ export interface components {
              */
             dropped: number;
             /**
+             * Error
+             * @default
+             */
+            error: string;
+            /**
+             * Findings
+             * @default 0
+             */
+            findings: number;
+            /**
              * Reason
              * @default
              */
@@ -1358,7 +1423,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "accepted" | "recorded" | "duplicate";
+            status: "accepted" | "recorded" | "duplicate" | "failed";
             /** Turn */
             turn: number;
         };
@@ -1434,6 +1499,14 @@ export interface components {
              */
             schema_built: boolean;
         };
+        /** ReviewList */
+        ReviewList: {
+            /**
+             * Reviews
+             * @description every review session, by session id
+             */
+            reviews: components["schemas"]["ReviewSummary"][];
+        };
         /** ReviewRequestList */
         ReviewRequestList: {
             /**
@@ -1484,6 +1557,48 @@ export interface components {
             session: string;
             /** Title */
             title: string;
+        };
+        /**
+         * ReviewSummary
+         * @description One review session on the overview, whether or not it needs the user.
+         */
+        ReviewSummary: {
+            /** Author */
+            author: string;
+            /**
+             * Dpi Session Id
+             * @description the dpi session WIPS recorded for the job; empty before the spawn
+             */
+            dpi_session_id: string;
+            /**
+             * Last Review Turn
+             * @description the last turn that stored findings; 0 before the first
+             */
+            last_review_turn: number;
+            /**
+             * Open Findings
+             * @description findings still `new`
+             */
+            open_findings: number;
+            /**
+             * Pr
+             * @description `owner/repo#N`
+             */
+            pr: string;
+            /** Session */
+            session: string;
+            /**
+             * Status
+             * @description the workflow session's status (active, suspended, terminated); none before one
+             */
+            status: string;
+            /** Title */
+            title: string;
+            /**
+             * Turns
+             * @description the turns reserved so far
+             */
+            turns: number;
         };
         /**
          * ReviewVersions
@@ -1805,7 +1920,7 @@ export interface components {
          * @description Where the session's review turns ran: the dpi session and the job task, in agent `main`.
          *
          *     Every turn of the job runs in that one conversation; the hub resolves the device from its
-         *     network tree by the session id.
+         *     network tree by the session id. A recreated session (same name, new id) holds none of them.
          */
         TranscriptLink: {
             /**
@@ -1825,6 +1940,11 @@ export interface components {
              * @description the durable job task
              */
             task_id: number | null;
+            /**
+             * Workspace
+             * @description the job's working directory: the workspace root, with the PR clone inside
+             */
+            workspace: string;
         };
         /** TurnPlan */
         TurnPlan: {
@@ -1956,6 +2076,22 @@ export interface components {
             /** Prompt */
             prompt?: string | null;
         };
+        /**
+         * WallTime
+         * @description The wall time of a set of review inputs.
+         */
+        WallTime: {
+            /** Inputs */
+            inputs: number;
+            /** Median Seconds */
+            median_seconds: number;
+            /** Slowest Input Id */
+            slowest_input_id: string;
+            /** Slowest Seconds */
+            slowest_seconds: number;
+        } & {
+            [key: string]: unknown;
+        };
     };
     responses: never;
     parameters: never;
@@ -1978,6 +2114,7 @@ export type SchemaCaseResult = components['schemas']['CaseResult'];
 export type SchemaCaseSource = components['schemas']['CaseSource'];
 export type SchemaCaseUpsertBody = components['schemas']['CaseUpsertBody'];
 export type SchemaCheckResult = components['schemas']['CheckResult'];
+export type SchemaDeleteAck = components['schemas']['DeleteAck'];
 export type SchemaErrorBody = components['schemas']['ErrorBody'];
 export type SchemaEvalBody = components['schemas']['EvalBody'];
 export type SchemaEvalCase = components['schemas']['EvalCase'];
@@ -2006,8 +2143,10 @@ export type SchemaRepoResult = components['schemas']['RepoResult'];
 export type SchemaReportAck = components['schemas']['ReportAck'];
 export type SchemaReportRow = components['schemas']['ReportRow'];
 export type SchemaRequestAssessment = components['schemas']['RequestAssessment'];
+export type SchemaReviewList = components['schemas']['ReviewList'];
 export type SchemaReviewRequestList = components['schemas']['ReviewRequestList'];
 export type SchemaReviewRequestView = components['schemas']['ReviewRequestView'];
+export type SchemaReviewSummary = components['schemas']['ReviewSummary'];
 export type SchemaReviewVersions = components['schemas']['ReviewVersions'];
 export type SchemaReviewVersionsResponse = components['schemas']['ReviewVersionsResponse'];
 export type SchemaRunCreateBody = components['schemas']['RunCreateBody'];
@@ -2033,6 +2172,7 @@ export type SchemaVerdict = components['schemas']['Verdict'];
 export type SchemaVerdictAck = components['schemas']['VerdictAck'];
 export type SchemaVerdictBody = components['schemas']['VerdictBody'];
 export type SchemaWakeBody = components['schemas']['WakeBody'];
+export type SchemaWallTime = components['schemas']['WallTime'];
 export type $defs = Record<string, never>;
 export interface operations {
     list_eval_cases: {
@@ -2446,6 +2586,26 @@ export interface operations {
             };
         };
     };
+    list_peer_reviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewList"];
+                };
+            };
+        };
+    };
     start_peer_review: {
         parameters: {
             query?: never;
@@ -2517,6 +2677,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionReview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_peer_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteAck"];
                 };
             };
             /** @description Validation Error */

@@ -177,6 +177,25 @@
   flex-direction: column;
   gap: 8px;
 }
+.wips-open {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.wips-main .wips-open a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid #ffffff1a;
+  border-radius: 6px;
+  color: #f2eeee;
+  text-decoration: none;
+}
+.wips-main .wips-open a:hover {
+  background: #ffffff0d;
+}
 .wips-review-head h1 a {
   color: #f2eeee;
   text-decoration: none;
@@ -242,10 +261,9 @@
   color: #9fe0b0;
 }
 .wips-thread-message {
-  color: var(--muted);
   flex-basis: 100%;
-  padding-left: 26px;
-  white-space: pre-wrap;
+  margin-left: 26px;
+  color: var(--muted);
 }
 .wips-card {
   display: flex;
@@ -282,7 +300,47 @@
 }
 .wips-message {
   width: 100%;
+  min-height: 9em;
   font-size: 15px;
+  line-height: 1.55;
+  resize: vertical;
+}
+/* A finding's message as GitHub will show it once posted. */
+.wips-message-md {
+  padding: 2px 14px;
+  background: #161011;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.wips-message-md :is(p, ul, ol, pre, blockquote) {
+  margin: 10px 0;
+}
+.wips-message-md :is(ul, ol) {
+  padding-left: 22px;
+}
+.wips-message-md code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #ffffff10;
+  font-size: 0.9em;
+}
+.wips-message-md pre {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #0f0b0c;
+  overflow-x: auto;
+}
+.wips-message-md pre code {
+  padding: 0;
+  background: none;
+}
+.wips-message-md blockquote {
+  padding-left: 12px;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
 }
 .wips-card-actions {
   display: flex;

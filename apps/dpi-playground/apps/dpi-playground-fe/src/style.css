@@ -1170,13 +1170,13 @@ svg {
   padding: 8px;
   text-align: left;
 }
+/* Shown on hover or focus only: a fork is rare, the transcript is read often. */
 .fork-button {
   display: inline-flex;
-  color: #f2eeee;
-  font-size: 16px;
+  color: var(--secondary);
   letter-spacing: 0;
   margin-left: auto;
-  opacity: 1;
+  opacity: 0;
   padding: 3px 5px;
   white-space: nowrap;
 }
@@ -1195,92 +1195,140 @@ svg {
 .event-line > span {
   flex: 1;
 }
-.pi-tool-result {
-  margin-top: -17px;
-  margin-bottom: 20px;
+/* Tool calls: one line each, expanded on click (ToolRow.vue). */
+.entry.compact {
+  margin-bottom: 2px;
 }
-.tool-call,
-.tool-result {
-  border: 1px solid #453032;
-  border-radius: 6px;
-  background: #251819;
-  margin: 10px 0;
+.entry.compact + .entry:not(.compact) {
+  margin-top: 22px;
+}
+.call-row {
   color: #f2eeee;
-  font-size: 16px;
-  overflow: hidden;
+  font-size: 14px;
+  border-radius: 5px;
 }
-.tool-call summary,
-.tool-result summary {
+.call-row > summary {
   display: flex;
-  gap: 9px;
   align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  padding: 2px 8px;
   list-style: none;
-  padding: 10px 12px;
   cursor: pointer;
+  border-radius: 5px;
 }
-.tool-call summary:after,
-.tool-result summary:after {
-  content: "⌄";
-  margin-left: auto;
-  color: #f2eeee;
+.call-row > summary::-webkit-details-marker {
+  display: none;
 }
-.tool-call summary code {
+.call-row > summary:hover,
+.call-row[open] > summary {
+  background: #251819;
+}
+.call-row-chevron {
+  flex-shrink: 0;
+  color: var(--secondary);
+  transition: transform 0.12s;
+}
+.call-row[open] .call-row-chevron {
+  transform: rotate(90deg);
+}
+.call-row-icon {
+  flex-shrink: 0;
+  color: var(--secondary);
+}
+.call-row.done .call-row-icon {
+  color: #6fcf97;
+}
+.call-row.error .call-row-icon,
+.call-row.error strong {
+  color: #ff8a8a;
+}
+.call-row strong {
+  flex-shrink: 0;
+  font-family: "IBM Plex Mono", monospace;
+  font-weight: 600;
+}
+.call-row-subject {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  color: #f2eeee;
-  font-size: 16px;
+  font-family: "IBM Plex Mono", monospace;
+  color: #d9c9ca;
 }
-.tool-call pre,
-.tool-result pre {
-  padding: 11px;
+/* A path is cut from the left: the ellipsis eats the leading folders, the file name stays. */
+.call-row-subject.path {
+  direction: rtl;
+  text-align: left;
+}
+.call-row-thinking,
+.call-row-status,
+.call-row-id {
+  flex-shrink: 0;
+  color: var(--secondary);
+}
+.call-row-status,
+.call-row-id {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12px;
+}
+.call-row-id {
+  margin-left: auto;
+}
+.call-row-subject + .call-row-thinking,
+.call-row-subject ~ .call-row-id {
+  margin-left: 0;
+}
+.call-row-body {
+  margin: 2px 0 10px 29px;
+  padding-left: 12px;
+  border-left: 1px solid #412b2d;
+}
+.call-row-label {
+  margin: 8px 0 4px;
+  color: var(--secondary);
+  font-size: 12px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+}
+.call-row-body pre {
   margin: 0;
-  border-top: 1px solid #412b2d;
-  color: #f2eeee;
-  max-height: 340px;
+  padding: 8px 10px;
+  max-height: 320px;
   overflow: auto;
-}
-.tool-result {
-  border-color: #3b2b2c;
   background: #201415;
+  border: 1px solid #3b2b2c;
+  border-radius: 5px;
+  font-size: 13px;
 }
-.tool-result summary > span {
-  font-size: 16px;
-  color: #f2eeee;
+.call-row-thought {
+  white-space: pre-wrap;
+  line-height: 1.6;
+  color: #d9c9ca;
 }
-.tool-result.failed {
-  border-color: #673f43;
-  color: #f2eeee;
-}
-.tool-call.failed {
-  border-color: #a44c58;
-}
-.tool-status {
-  color: var(--secondary);
-  margin-left: auto;
-}
-.tool-section-label {
-  display: flex;
+.call-row-fork {
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border-top: 1px solid #412b2d;
-  color: var(--secondary);
-}
-.tool-section-label .fork-button {
-  margin-left: auto;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 3px 8px;
+  border: 1px solid #453032;
+  border-radius: 5px;
+  color: #f2eeee;
+  font-size: 13px;
 }
 .thinking {
-  font-size: 16px;
-  color: #f2eeee;
-  margin: 8px 0 16px;
+  font-size: 13px;
+  color: var(--secondary);
+  margin: 4px 0 8px;
 }
 .thinking summary {
   cursor: pointer;
 }
 .thinking div {
   white-space: pre-wrap;
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1.8;
   margin-top: 12px;
   padding-left: 12px;
@@ -1321,30 +1369,6 @@ svg {
 }
 .typing i:nth-child(3) {
   animation-delay: 0.4s;
-}
-.live-tool {
-  border: 1px solid #624346;
-  background: #2c1d1e;
-  border-radius: 6px;
-  padding: 11px;
-  margin: 10px 0;
-}
-.live-tool > div {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 16px;
-  color: #f2eeee;
-}
-.live-tool > div > span {
-  margin-left: auto;
-  color: #f2eeee;
-  font-size: 16px;
-}
-.live-tool pre {
-  max-height: 150px;
-  overflow: auto;
-  color: #f2eeee;
 }
 .queue {
   margin-bottom: 10px;
@@ -2197,12 +2221,6 @@ button:disabled {
 .tool-row .tag {
   margin-left: auto;
 }
-.tool-call summary {
-  flex-wrap: wrap;
-}
-.tool-call summary code {
-  max-width: 100%;
-}
 .fork-button {
   opacity: 1;
   color: #ffd3da;
@@ -2472,8 +2490,6 @@ button:disabled {
 .task-card p,
 .tool-row p,
 .tool-row small,
-.tool-call summary code,
-.tool-result summary > span,
 .thinking,
 .thinking div,
 .raw summary,

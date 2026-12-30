@@ -228,6 +228,16 @@ export interface components {
              */
             dropped: number;
             /**
+             * Error
+             * @default
+             */
+            error: string;
+            /**
+             * Findings
+             * @default 0
+             */
+            findings: number;
+            /**
              * Reason
              * @default
              */
@@ -236,7 +246,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "accepted" | "recorded" | "duplicate";
+            status: "accepted" | "recorded" | "duplicate" | "failed";
             /** Turn */
             turn: number;
         };
