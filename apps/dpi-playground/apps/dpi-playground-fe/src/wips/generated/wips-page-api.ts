@@ -518,6 +518,8 @@ export interface components {
          *     lists carry what it found). An empty model means no facts were produced (no assessment run).
          */
         AssessmentFacts: {
+            /** Autogen Docs */
+            autogen_docs?: string[];
             /** Changed Attributes */
             changed_attributes?: string[];
             /** Generated Files */

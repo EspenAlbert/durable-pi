@@ -254,6 +254,13 @@
         "additionalProperties": true,
         "description": "The code facts behind a PR's assessments: what the schema diff and registration scan found.\n\nRendered into the prompt's `## Code facts` section and stored per turn on the review state.\n`not_built_reason` explains a skipped schema build; empty means the schema diff ran (and the\nlists carry what it found). An empty model means no facts were produced (no assessment run).",
         "properties": {
+          "autogen_docs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Autogen Docs",
+            "type": "array"
+          },
           "changed_attributes": {
             "items": {
               "type": "string"
