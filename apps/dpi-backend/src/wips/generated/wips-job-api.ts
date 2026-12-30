@@ -301,6 +301,12 @@ export interface components {
              */
             prompt: string;
             repo?: components["schemas"]["RepoPlan"] | null;
+            /**
+             * Tool Policy
+             * @default any
+             * @enum {string}
+             */
+            tool_policy: "any" | "review";
             /** Turn */
             turn: number;
         };

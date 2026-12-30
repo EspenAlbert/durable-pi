@@ -100,7 +100,7 @@ import {
   type Addons,
 } from "./addons.js";
 import { AgentWorkflow, createWipsExtension } from "./wips/workflow.js";
-import { createWipsTurnExtension } from "./wips/turn-hooks.js";
+import { createWipsTurnExtension, PLAYGROUND_EXTENSION } from "./wips/turn-hooks.js";
 import { SIGNAL_KINDS, signalToken } from "./wips/signals.js";
 import { JOB_RUNS_DOC } from "../../dpi-sdk/src/jobs.js";
 
@@ -1293,11 +1293,17 @@ export class Store {
     const h = this.harness(row);
     // The turn hooks run in the conversation that works the turn. Selecting is idempotent: a second job
     // in the same conversation keeps one copy. Like setExtension, the whole selection is set, since an
-    // { add | remove } edit would replace the host default instead of extending it.
+    // { add | remove } edit would replace the host default instead of extending it. The playground is
+    // dropped: its system prompt and its App State and job tools only distract a WIPS turn, whose
+    // system prompt is the wips-turn section.
     const wipsTurn = this.opened.get(row.id)!.wipsTurn;
     const selected = (await c.agent(ctx)).extensions;
-    if (!selected.some((e) => e.name === wipsTurn.name))
-      await c.configure({ extensions: [...selected, wipsTurn] }, ctx);
+    const next = [
+      ...selected.filter((e) => e.name !== PLAYGROUND_EXTENSION && e.name !== wipsTurn.name),
+      wipsTurn,
+    ];
+    if (next.map((e) => e.name).join() !== selected.map((e) => e.name).join())
+      await c.configure({ extensions: next }, ctx);
     // The workspace is this session's cwd; WIPS never sends a path.
     // WIPS passes the recreated job's first turn (the ledger's next one), so the new job's
     // counter matches the wake signals it will get instead of parking on `turn-1` forever.

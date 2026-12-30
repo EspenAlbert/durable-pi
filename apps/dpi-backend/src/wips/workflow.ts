@@ -47,6 +47,7 @@ import {
   setupNeeded,
 } from "./repo-checks.js";
 import { Wake } from "./signals.js";
+import { type ToolPolicy, writeToolPolicy } from "./turn-hooks.js";
 import {
   isGitRepo,
   gitHead,
@@ -99,7 +100,14 @@ type RepoContext = { repo?: RepoPlan; cloneInbound?: string };
 type Checkpoint =
   | { phase: "await_wake"; turn: number }
   | { phase: "plan"; turn: number }
-  | ({ phase: "materialize"; turn: number; prompt: string; files: { path: string; content: string }[] } & RepoContext)
+  | ({
+      phase: "materialize";
+      turn: number;
+      prompt: string;
+      files: { path: string; content: string }[];
+      /** Absent in checkpoints from before the policy: `any`. */
+      toolPolicy?: ToolPolicy;
+    } & RepoContext)
   | ({ phase: "agent"; turn: number; prompt: string; inbound?: string } & RepoContext)
   | ({ phase: "collect"; turn: number; inbound?: string } & RepoContext)
   | ({ phase: "checks"; turn: number; inbound?: string; collected: Collected; progress?: RepoProgress } & RepoContext)
@@ -222,6 +230,7 @@ export const AgentWorkflow = defineTask<
               prompt: plan.prompt,
               files: plan.files,
               repo: plan.repo ?? undefined,
+              toolPolicy: plan.tool_policy ?? "any",
             },
           };
         },
@@ -231,11 +240,13 @@ export const AgentWorkflow = defineTask<
 
     // Write the plan's files into the workspace and commit them as the turn's inbound base.
     materialize: async (task, runtime, ctx) => {
-      const { turn, prompt, files, repo } = task.state.checkpoint;
+      const { turn, prompt, files, repo, toolPolicy } = task.state.checkpoint;
       let inbound: string | undefined;
       let cloneInbound: string | undefined;
       if (task.input.workspaceDir) {
         const result = await materializeTurn(task.input.workspaceDir, turn, files);
+        // Every turn writes its policy, so a review turn's `review` never leaks into a later turn.
+        await writeToolPolicy(task.input.workspaceDir, toolPolicy ?? "any");
         inbound = result.inbound;
         // The clone's HEAD before the agent runs: checks run only when the turn moved it.
         if (repo) cloneInbound = await gitHead(join(task.input.workspaceDir, repo.clone));

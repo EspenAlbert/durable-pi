@@ -520,6 +520,10 @@ export interface components {
         AssessmentFacts: {
             /** Changed Attributes */
             changed_attributes?: string[];
+            /** Generated Files */
+            generated_files?: {
+                [key: string]: string;
+            };
             /** New Types */
             new_types?: string[];
             /**
@@ -531,6 +535,10 @@ export interface components {
             registration_moves?: string[];
             /** Removed Attributes */
             removed_attributes?: string[];
+            /** Sdk Docs */
+            sdk_docs?: string[];
+            /** Similar Packages */
+            similar_packages?: string[];
         } & {
             [key: string]: unknown;
         };
@@ -1964,6 +1972,12 @@ export interface components {
              */
             prompt: string;
             repo?: components["schemas"]["RepoPlan"] | null;
+            /**
+             * Tool Policy
+             * @default any
+             * @enum {string}
+             */
+            tool_policy: "any" | "review";
             /** Turn */
             turn: number;
         };

@@ -453,6 +453,15 @@
               }
             ]
           },
+          "tool_policy": {
+            "default": "any",
+            "enum": [
+              "any",
+              "review"
+            ],
+            "title": "Tool Policy",
+            "type": "string"
+          },
           "turn": {
             "title": "Turn",
             "type": "integer"

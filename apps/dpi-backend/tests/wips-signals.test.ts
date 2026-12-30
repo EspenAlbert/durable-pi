@@ -36,8 +36,8 @@ const shell = promisify(execFile);
 
 /** A WIPS that serves one turn plan per turn and records the reports it gets. */
 class StubWips {
-  /** The plans by turn; the stub adds `turn` when it serves one. */
-  readonly plans = new Map<number, Omit<TurnPlan, "turn">>();
+  /** The plans by turn; the stub adds `turn` when it serves one. A plan without `tool_policy` is an older WIPS's. */
+  readonly plans = new Map<number, Omit<TurnPlan, "turn" | "tool_policy"> & Partial<Pick<TurnPlan, "tool_policy">>>();
   readonly reports: TurnReport[] = [];
   /** The turns whose plan was asked for, in order. */
   readonly asked: number[] = [];
@@ -841,6 +841,43 @@ test("the bash guard blocks hook-skipping commits, pushes and gh writes", () => 
   assert.equal(blockedBash("echo hi"), undefined);
 });
 
+test("the bash guard blocks finds over the disk, home, or module cache, and builds on review turns", () => {
+  const home = "/Users/dev";
+  // The commands peer-review turns ran in the Goal 12 smoke runs (minutes each).
+  assert.ok(blockedBash('find ~/go/pkg/mod -path "*v2025*VPCPeering*" 2>/dev/null | head -5', "any", home));
+  assert.ok(blockedBash("find /Users/dev/go/pkg/mod -type d -name 'mongodbatlas'", "any", home));
+  assert.ok(blockedBash('find / -name "go" -type f -path "*bin*"', "any", home));
+  assert.ok(blockedBash("find $HOME -name x", "any", home));
+  assert.ok(blockedBash("find /Users/dev/ -name x", "any", home));
+  assert.equal(
+    blockedBash("find /Users/dev/go/pkg/mod/github.com/hashicorp -name string_value.go", "any", home),
+    undefined,
+    "a narrower directory runs",
+  );
+  assert.equal(blockedBash("find internal/service -name '*.go'", "any", home), undefined);
+  // Recursive greps and rg count too; a plain grep on named files does not.
+  assert.ok(blockedBash('grep -rn "func new(" /private/var/folders 2>/dev/null', "any", home));
+  assert.ok(blockedBash("rg -n StringValue /Users/dev", "any", home));
+  assert.equal(blockedBash('grep -rn "/v1/" internal/', "any", home), undefined, "a slash in the pattern is no root");
+  assert.equal(
+    blockedBash('grep -A 15 "VPC struct" /Users/dev/go/pkg/mod/go.mongodb.org/atlas-sdk/v1@v1/admin/model.go', "any", home),
+    undefined,
+  );
+  const ws = "/Users/dev/agentws/cache/wips/pr";
+  assert.equal(blockedBash(`find ${ws}/repo -name x`, "any", home, ws), undefined, "the workspace is searchable");
+  assert.ok(blockedBash("find /Users/dev/agentws -name x", "any", home, ws), "above the workspace is not");
+
+  const review = (command: string) => blockedBash(command, "review", home);
+  assert.ok(review("cd terraform-provider-mongodbatlas && go vet ./internal/service/networkpeering/"));
+  assert.ok(review("go test -count=1 -run X ./internal/service/networkpeering/ 2>&1 | head -30"));
+  assert.ok(review("GOFLAGS=-mod=mod timeout 60 go build ./..."));
+  assert.ok(review("make lint"));
+  assert.equal(review("grep -n make Makefile"), undefined, "a search for the word is not a build");
+  assert.equal(review("go doc github.com/hashicorp/terraform-plugin-framework/types.StringValue"), undefined);
+  assert.equal(review("git -C repo diff a..b -- internal/x.go"), undefined);
+  assert.equal(blockedBash("go test ./...", "any", home), undefined, "other workflows still test");
+});
+
 test("collect re-runs the hooks and reports the events of a committed turn", { skip: prekAvailable ? false : "prek not found" }, async () => {
   const t = await tempStore();
   const token = newToken();
@@ -1025,11 +1062,41 @@ test("the turn guard blocks git push and git commit --no-verify in the agent's b
       /blocked/,
       "the hook-skipping commit was blocked",
     );
+
+    wips.plans.set(3, { action: "turn", prompt: "!go vet ./...", files: [], tool_policy: "review" });
+    await wake(3);
+    await until(async () => wips.reportOf(3) !== undefined, 30000, "the turn 3 report");
+    assert.match(wips.reportOf(3)!.answer ?? "", /review turn/, "a review turn leaves vet to CI");
+    assert.equal(await readFile(join(workspace, "out", "tool-policy"), "utf8"), "review");
     assert.deepEqual(
       await gitSubjects(workspace),
       ["first"],
       "nothing was pushed or committed behind the hooks",
     );
+  } finally {
+    await wips.stop();
+    await server.stop();
+    await t.cleanup();
+  }
+});
+
+test("a WIPS conversation runs the wips-turn system prompt, not the playground's", async () => {
+  const t = await tempStore();
+  const token = newToken();
+  const server = await bootServer({ home: join(t.root, "home"), startDirs: t.work, token });
+  const wips = new StubWips();
+  const wipsUrl = await wips.start();
+  try {
+    const client = new DpiClient(server.base, token);
+    const session = await client.createSession({ name: "WIPS prompt", cwd: t.work, model: faux });
+    const main = client.agent(session.id, "main");
+    assert.ok((await main.get()).extensions.includes("playground"), "an ordinary conversation has the playground");
+    await main.startWipsJob({ wipsUrl, session: "wip-prompt-1" });
+    await main.startWipsJob({ wipsUrl, session: "wip-prompt-2" });
+    const extensions = (await main.get()).extensions;
+    assert.ok(!extensions.includes("playground"), "the playground prompt and tools are dropped");
+    assert.equal(extensions.filter((name) => name === "wips-turn").length, 1, "one wips-turn copy");
+    assert.ok(extensions.includes("coding-tools"), "the coding tools stay");
   } finally {
     await wips.stop();
     await server.stop();

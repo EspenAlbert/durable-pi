@@ -261,6 +261,13 @@
             "title": "Changed Attributes",
             "type": "array"
           },
+          "generated_files": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Generated Files",
+            "type": "object"
+          },
           "new_types": {
             "items": {
               "type": "string"
@@ -285,6 +292,20 @@
               "type": "string"
             },
             "title": "Removed Attributes",
+            "type": "array"
+          },
+          "sdk_docs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sdk Docs",
+            "type": "array"
+          },
+          "similar_packages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Similar Packages",
             "type": "array"
           }
         },
@@ -2835,6 +2856,15 @@
                 "type": "null"
               }
             ]
+          },
+          "tool_policy": {
+            "default": "any",
+            "enum": [
+              "any",
+              "review"
+            ],
+            "title": "Tool Policy",
+            "type": "string"
           },
           "turn": {
             "title": "Turn",
