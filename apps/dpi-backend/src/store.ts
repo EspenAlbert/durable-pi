@@ -60,7 +60,10 @@ import {
   defaultModelId,
   fireworksDefaultModelId,
   fireworksModels,
+  groveDefaultModelId,
+  groveModels,
 } from "./model-catalog.js";
+import { groveProvider } from "./grove.js";
 import { fauxModels, installFaux } from "./faux.js";
 import {
   Harness,
@@ -142,6 +145,12 @@ function remoteSpec(provider: RemoteProvider): {
       name: "Fireworks",
       models: fireworksModels,
       defaultModelId: fireworksDefaultModelId,
+    };
+  if (provider === "grove")
+    return {
+      name: "Grove",
+      models: groveModels,
+      defaultModelId: groveDefaultModelId,
     };
   return { name: "OpenRouter", models: curatedModels, defaultModelId };
 }
@@ -352,7 +361,11 @@ export class Store {
   private installRemote(provider: RemoteProvider) {
     const spec = remoteSpec(provider);
     const remote =
-      provider === "fireworks" ? fireworksProvider() : openrouterProvider();
+      provider === "fireworks"
+        ? fireworksProvider()
+        : provider === "grove"
+          ? groveProvider()
+          : openrouterProvider();
     const catalog = [...remote.getModels()];
     for (const model of spec.models) {
       if (catalog.some((m) => m.id === model.id)) continue;

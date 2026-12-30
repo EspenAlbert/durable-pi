@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join, resolve } from "node:path";
 
-export type BackendProvider = "openrouter" | "fireworks" | "faux";
+export type BackendProvider = "openrouter" | "fireworks" | "grove" | "faux";
 
 export interface BackendConfig {
   name: string;
@@ -23,8 +23,8 @@ const expand = (p: string) => (p === "~" ? homedir() : p.startsWith("~/") ? join
 
 function readProvider(value: string | undefined): BackendProvider {
   if (!value || value === "openrouter") return "openrouter";
-  if (value === "fireworks" || value === "faux") return value;
-  throw Error(`DPI_PROVIDER must be openrouter, fireworks, or faux (got ${value})`);
+  if (value === "fireworks" || value === "grove" || value === "faux") return value;
+  throw Error(`DPI_PROVIDER must be openrouter, fireworks, grove, or faux (got ${value})`);
 }
 
 export function loadConfig(argv = process.argv.slice(2), env = process.env): BackendConfig {

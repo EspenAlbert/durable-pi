@@ -37,6 +37,7 @@ defaults:
   # env:                           # plain settings, written as-is
   #   DPI_PROVIDER: faux           # the free deterministic model, for tests
   #   DPI_PROVIDER: fireworks      # also set env_keys: [FIREWORKS_API_KEY]
+  #   DPI_PROVIDER: grove          # Grove AI gateway; also set env_keys: [GROVE_BASE_URL, GROVE_API_KEY]
 
 devices:
   local:

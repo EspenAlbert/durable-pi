@@ -30,9 +30,11 @@ With the repo's network config, `just net up local && just backend run` does the
 | `DPI_DATA_DIR` | `$DPI_HOME/backend` | catalog, app state, `sessions/`, `archive/` |
 | `DPI_HOME` | `~/.dpi` | where `backend.env` is read (set by the service unit) |
 | `DPI_ENV_FILE` | `$DPI_HOME/backend.env` | the env file to read |
-| `DPI_PROVIDER` | `openrouter` | `fireworks` uses Fireworks. `faux` is a free deterministic model for tests |
+| `DPI_PROVIDER` | `openrouter` | `fireworks` uses Fireworks. `grove` uses the Grove AI gateway at `GROVE_BASE_URL` with the models in `groveModels` (`src/model-catalog.ts`). `faux` is a free deterministic model for tests |
 | `OPENROUTER_API_KEY` | | model access when `DPI_PROVIDER=openrouter`. Without it the device lists no models. Never sent to clients |
 | `FIREWORKS_API_KEY` | | model access when `DPI_PROVIDER=fireworks`. Without it the device lists no models. Never sent to clients |
+| `GROVE_BASE_URL` | | required when `DPI_PROVIDER=grove`: the gateway origin (`https://<host>`); the backend calls `<origin>/anthropic` and `<origin>/openai/v1` |
+| `GROVE_API_KEY` | | model access when `DPI_PROVIDER=grove`: a Grove gateway key. Without it the device lists no models. Never sent to clients |
 | `TYPESAFE_API_KEY` | | optional: `jev-damage-control` asks Jev with it, else through OpenRouter |
 
 Flags `--port`, `--host`, `--name`, `--start-dirs`, `--data-dir` and `--env-file` override the env.

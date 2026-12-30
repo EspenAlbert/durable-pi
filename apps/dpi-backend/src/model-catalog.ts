@@ -213,3 +213,25 @@ export const fireworksModels = [
   },
 ] as const;
 export const fireworksDefaultModelId = "accounts/fireworks/models/deepseek-v4p1-flash-1017";
+
+/**
+ * Models served by the Grove AI gateway (GROVE_BASE_URL), ids as the gateway lists them.
+ * `from` names the pi-ai 1.10.0 catalog entry that supplies cost, context and thinking levels.
+ * `api` is how the gateway is called: Claude and Qwen through /anthropic, GPT through /openai/v1
+ * Responses (Chat Completions rejects tools with reasoning_effort), the rest through /openai/v1
+ * Chat Completions.
+ */
+export const groveModels = [
+  { id: "claude-opus-5-5", name: "Claude Opus 5.5", tier: "S+", icon: "anthropic.png", from: "anthropic:claude-opus-5-5", api: "anthropic-messages" },
+  { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", tier: "S+", icon: "anthropic.png", from: "anthropic:claude-sonnet-5-5", api: "anthropic-messages" },
+  { id: "claude-fable-5-2", name: "Claude Fable 5.2", tier: "S+", icon: "anthropic.png", from: "anthropic:claude-fable-5-2", api: "anthropic-messages" },
+  { id: "gpt-6.3-astra", name: "GPT-6.3 Astra", tier: "S+", icon: "openai.png", from: "openai:gpt-6.3-astra", api: "openai-responses" },
+  { id: "gpt-6.2-sol", name: "GPT-6.2 Sol", tier: "S", icon: "openai.png", from: "openai:gpt-6.2-sol", api: "openai-responses" },
+  { id: "kimi-k3.1-pro", name: "Kimi K3.1 Pro", tier: "A", icon: "kimi.png", from: "fireworks:accounts/fireworks/models/kimi-k3p1-pro", api: "openai-completions" },
+  { id: "glm-5.3", name: "GLM-5.3", tier: "A", icon: "zai.png", from: "fireworks:accounts/fireworks/models/glm-5p3", api: "openai-completions" },
+  { id: "qwen-4-max", name: "Qwen 4 Max", tier: "A", icon: "qwen.png", from: "fireworks:accounts/fireworks/models/qwen4-max", api: "anthropic-messages" },
+  { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", tier: "B", icon: "anthropic.png", from: "anthropic:claude-haiku-5-5", api: "anthropic-messages" },
+  { id: "gpt-5.6-luna", name: "GPT-5.6 Luna", tier: "B", icon: "openai.png", from: "openai:gpt-5.6-luna", api: "openai-responses" },
+  { id: "glm-5.3-flash", name: "GLM-5.3-Flash", tier: "B", icon: "zai.png", from: "fireworks:accounts/fireworks/models/glm-5p3-flash", api: "openai-completions" },
+] as const;
+export const groveDefaultModelId = "claude-sonnet-5-5";
