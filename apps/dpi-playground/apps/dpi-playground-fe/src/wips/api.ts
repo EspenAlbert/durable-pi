@@ -7,6 +7,7 @@ export type Schemas = components["schemas"];
 export type QueueItem = Schemas["QueueItem"];
 export type ReviewSummary = Schemas["ReviewSummary"];
 export type ReviewRequest = Schemas["ReviewRequestView"];
+export type MyPr = Schemas["MyPrView"];
 export type RequestAssessment = Schemas["RequestAssessment"];
 export type SessionReview = Schemas["SessionReview"];
 export type FindingView = Schemas["FindingView"];
@@ -98,6 +99,9 @@ async function call<P extends keyof paths, M extends Method>(
 export const wips = {
   queue: () => call("get", "/peer-review/queue"),
   requests: () => call("get", "/peer-review/requests"),
+  refreshRequests: (force: boolean) =>
+    call("post", "/peer-review/requests/refresh", { body: { force } }),
+  myPrs: () => call("get", "/peer-review/mine"),
   assess: (repo: string, number: number) => {
     const [owner, name] = repo.split("/", 2);
     return call("post", "/peer-review/requests/{owner}/{name}/{number}/assess", {
@@ -109,6 +113,8 @@ export const wips = {
   deleteReview: (session: string) =>
     call("delete", "/peer-review/{session}", { params: { session } }),
   session: (session: string) => call("get", "/peer-review/{session}", { params: { session } }),
+  refreshThreads: (session: string) =>
+    call("post", "/peer-review/{session}/threads/refresh", { params: { session } }),
   act: (session: string, findingId: string, body: Schemas["ActionBody"]) =>
     call("post", "/peer-review/{session}/findings/{finding_id}/actions", {
       params: { session, finding_id: findingId },

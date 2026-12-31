@@ -1,7 +1,6 @@
 <script setup lang="ts">
 // The frame of the review pages: the hub brand, links between the views, and the page's content.
-import { ClipboardCheck, Network, Tags } from "lucide-vue-next";
-import { queue } from "../wips/queue";
+import PageNav from "./PageNav.vue";
 defineProps<{ title?: string }>();
 </script>
 
@@ -16,15 +15,7 @@ defineProps<{ title?: string }>();
         >
         <span v-if="title" class="brand-separator">/</span><span v-if="title">{{ title }}</span>
       </div>
-      <nav class="wips-nav">
-        <RouterLink to="/"><Network :size="17" />Hub</RouterLink>
-        <RouterLink to="/peer-review" :class="{ active: $route.path.startsWith('/peer-review') }"
-          ><ClipboardCheck :size="17" />Peer review<span v-if="queue.length" class="wips-count">{{
-            queue.length
-          }}</span></RouterLink
-        >
-        <RouterLink to="/eval/cases"><Tags :size="17" />Eval cases</RouterLink>
-      </nav>
+      <PageNav />
     </header>
     <main class="wips-main"><slot /></main>
   </div>

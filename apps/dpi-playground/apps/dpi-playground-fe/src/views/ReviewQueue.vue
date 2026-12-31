@@ -1,36 +1,60 @@
 <script setup lang="ts">
-// The queue: sessions with findings that need me, the open review requests WIPS polled, and every
-// review session, each with a delete. The tab title carries the open count; the lists refetch
-// every minute.
+// The queue: others' PRs with findings that need me, the open review requests WIPS polled, and
+// every review session, each with a delete. The tab title carries the open count; the lists refetch
+// every minute. That reads WIPS only: GitHub is polled on open and by "Check GitHub".
 import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from "vue";
 import { ExternalLink, Play, RefreshCw, ScanSearch, Trash2 } from "lucide-vue-next";
+import NeedsMe from "../components/NeedsMe.vue";
 import WipsShell from "../components/WipsShell.vue";
 import { notify } from "../client/store";
-import { SEVERITIES, wips, type ReviewRequest, type ReviewSummary } from "../wips/api";
+import { wips, type ReviewRequest, type ReviewSummary } from "../wips/api";
 import { age } from "../wips/format";
 import { parsePr, prUrl, reviewRoute } from "../wips/links";
-import { useQueue } from "../wips/queue";
+import { peerQueue, useQueue } from "../wips/queue";
+import { useReviewActions } from "../wips/reviewActions";
 
-const { queue, queueError, queueLoaded, refreshQueue } = useQueue();
+const { refreshQueue } = useQueue();
 const requests = ref<ReviewRequest[]>([]);
 const autoStart = ref(false);
 const requestsError = ref("");
-const busy = ref<Record<string, "assess" | "start" | undefined>>({});
+
+const polledAt = ref<string | null>(null);
+const pollError = ref("");
+const checking = ref(false);
+const now = ref(Date.now());
+
+function showRequests(list: Awaited<ReturnType<typeof wips.requests>>) {
+  requests.value = list.requests;
+  autoStart.value = list.auto_start;
+  polledAt.value = list.polled_at;
+  pollError.value = list.poll_error;
+  now.value = Date.now();
+  requestsError.value = "";
+}
 
 async function refreshRequests() {
   try {
-    const list = await wips.requests();
-    requests.value = list.requests;
-    autoStart.value = list.auto_start;
-    requestsError.value = "";
+    showRequests(await wips.requests());
   } catch (e) {
     requestsError.value = (e as Error).message;
   }
 }
 
+/** Poll GitHub. Without `force` a recent poll is enough. It can auto start reviews. */
+async function checkGitHub(force: boolean) {
+  checking.value = true;
+  try {
+    showRequests(await wips.refreshRequests(force));
+    await Promise.all([refreshQueue(), refreshReviews()]);
+  } catch (e) {
+    requestsError.value = (e as Error).message;
+  } finally {
+    checking.value = false;
+  }
+}
+
 const reviews = ref<ReviewSummary[]>([]);
 const reviewsError = ref("");
-const deleting = ref<Record<string, boolean>>({});
 
 async function refreshReviews() {
   try {
@@ -41,35 +65,10 @@ async function refreshReviews() {
   }
 }
 
-/** Every row with a review deletes it: the queue rows, the requests with a session, all reviews. */
-async function remove(review: { session: string; pr: string }) {
-  const ok = window.confirm(
-    `Delete the review of ${review.pr}?\n\n` +
-      "This archives its durable-pi session (stopping a running turn) and removes its findings, " +
-      "turns and its workspace, PR clone included. Your labels are kept aside and eval cases stay. " +
-      "Start the PR again to review it from turn 1 (the clone and installs run again).",
-  );
-  if (!ok) return;
-  deleting.value[review.session] = true;
-  try {
-    const result = await wips.deleteReview(review.session);
-    const archived = result.dpi_sessions.length
-      ? `archived ${result.dpi_sessions.length} durable-pi session(s)`
-      : "no durable-pi session to archive";
-    const workspace = result.workspace ? "workspace removed" : "no workspace";
-    notify(`${review.pr} deleted: ${archived}, ${workspace}, ${result.turns} turns removed.`);
-    manual.value = review.pr; // one click on "Start review" reviews it again
-    await Promise.all([refreshReviews(), refreshRequests(), refreshQueue()]);
-  } catch (e) {
-    notify(`${review.pr}: ${(e as Error).message}`);
-  } finally {
-    deleting.value[review.session] = false;
-  }
-}
-
 let timer: ReturnType<typeof setInterval>;
 onMounted(() => {
-  void refreshRequests();
+  // the last poll shows at once; the check may take a while
+  void refreshRequests().then(() => checkGitHub(false));
   void refreshReviews();
   timer = setInterval(() => {
     void refreshRequests();
@@ -81,19 +80,9 @@ onBeforeUnmount(() => {
   document.title = "Durable Pi | Network";
 });
 watchEffect(() => {
-  document.title = queue.value.length ? `(${queue.value.length}) Peer review` : "Peer review";
+  const open = peerQueue.value.length;
+  document.title = open ? `(${open}) Peer review` : "Peer review";
 });
-
-const now = ref(Date.now());
-const ticker = setInterval(() => (now.value = Date.now()), 60_000);
-onBeforeUnmount(() => clearInterval(ticker));
-
-const counted = computed(() =>
-  queue.value.map((item) => ({
-    ...item,
-    severities: SEVERITIES.filter((s) => item.counts[s]).map((s) => ({ s, n: item.counts[s] })),
-  })),
-);
 
 async function assess(request: ReviewRequest) {
   busy.value[request.pr] = "assess";
@@ -109,25 +98,12 @@ async function assess(request: ReviewRequest) {
   }
 }
 
-async function startPr(pr: string) {
-  busy.value[pr] = "start";
-  try {
-    const result = await wips.start(pr);
-    const text =
-      result.status === "started"
-        ? `${pr}: review started (turn ${result.turn ?? "?"}).`
-        : `${pr}: ${result.status}.`;
-    notify(text, { href: reviewRoute(result.session), label: "Open review" });
-    await Promise.all([refreshRequests(), refreshQueue(), refreshReviews()]);
-    return true;
-  } catch (e) {
-    notify(`${pr}: ${(e as Error).message}`);
-    return false;
-  } finally {
-    busy.value[pr] = undefined;
-  }
-}
 const start = (request: ReviewRequest) => startPr(request.pr);
+
+const { busy, deleting, startPr, remove } = useReviewActions(
+  () => Promise.all([refreshRequests(), refreshQueue(), refreshReviews()]),
+  (pr) => (manual.value = pr), // one click on "Start review" reviews it again
+);
 
 // Any PR, requested or not: the start route applies no org or fork check.
 const manual = ref("");
@@ -146,45 +122,24 @@ async function refreshAll() {
 
 <template>
   <WipsShell title="Peer review">
-    <section class="wips-section">
-      <header class="wips-section-head">
-        <h1>Needs me</h1>
-        <button class="icon-button" title="Refresh" :disabled="refreshing" @click="refreshAll">
-          <RefreshCw :size="17" />
-        </button>
-      </header>
-      <p v-if="queueError" class="wips-error">{{ queueError }}</p>
-      <p v-else-if="queueLoaded && !queue.length" class="muted">No session has open findings.</p>
-      <ul class="wips-rows">
-        <li v-for="item in counted" :key="item.session" class="wips-row">
-          <RouterLink :to="reviewRoute(item.session)" class="wips-row-main">
-            <strong>{{ item.title || item.pr }}</strong>
-            <span class="muted"
-              >{{ item.pr }} · {{ item.author }} · {{ age(item.oldest_open_at, now) }}</span
-            >
-          </RouterLink>
-          <span v-if="item.followup" class="wips-badge">follow-up</span>
-          <span class="wips-counts">
-            <span v-for="c in item.severities" :key="c.s" :class="['wips-sev', `sev-${c.s}`]"
-              >{{ c.n }} {{ c.s }}</span
-            >
-          </span>
-          <button
-            class="secondary danger"
-            :disabled="deleting[item.session]"
-            title="Archive the durable-pi session and remove the review and its workspace"
-            @click="remove(item)"
-          >
-            <Trash2 :size="15" />{{ deleting[item.session] ? "Deleting…" : "Delete" }}
-          </button>
-        </li>
-      </ul>
-    </section>
+    <NeedsMe
+      :items="peerQueue"
+      :deleting="deleting"
+      :refreshing="refreshing"
+      @refresh="refreshAll"
+      @remove="remove"
+    />
 
     <section class="wips-section">
       <header class="wips-section-head">
         <h1>Review requests</h1>
-        <span class="muted">auto start {{ autoStart ? "on" : "off" }}</span>
+        <span class="muted"
+          >auto start {{ autoStart ? "on" : "off"
+          }}<template v-if="polledAt"> · checked {{ age(polledAt, now) }} ago</template></span
+        >
+        <button class="secondary" :disabled="checking" @click="checkGitHub(true)">
+          <RefreshCw :size="16" />{{ checking ? "Checking…" : "Check GitHub" }}
+        </button>
       </header>
       <form class="wips-filters" @submit.prevent="startManual">
         <label
@@ -199,7 +154,10 @@ async function refreshAll() {
         </button>
       </form>
       <p v-if="requestsError" class="wips-error">{{ requestsError }}</p>
-      <p v-else-if="!requests.length" class="muted">The last poll found no open review request.</p>
+      <p v-if="pollError" class="wips-error">GitHub check failed: {{ pollError }}</p>
+      <p v-if="!requestsError && !requests.length" class="muted">
+        The last poll found no open review request.
+      </p>
       <ul class="wips-rows">
         <li v-for="request in requests" :key="request.pr" class="wips-row wips-request">
           <div class="wips-row-main">

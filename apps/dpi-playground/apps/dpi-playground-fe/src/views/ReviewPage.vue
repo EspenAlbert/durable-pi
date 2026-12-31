@@ -34,8 +34,16 @@ import {
 } from "../wips/api";
 import { useKeys } from "../wips/keys";
 import { humanize, lines } from "../wips/format";
-import { codeUrl, prUrl, reviewQueueRoute, reviewRoute, threadUrl, zedUrl } from "../wips/links";
-import { nextSession, refreshQueue } from "../wips/queue";
+import {
+  codeUrl,
+  myPrsRoute,
+  prUrl,
+  reviewQueueRoute,
+  reviewRoute,
+  threadUrl,
+  zedUrl,
+} from "../wips/links";
+import { isMine, nextSession, refreshQueue } from "../wips/queue";
 import { transcriptRoute } from "../wips/transcript";
 
 const props = defineProps<{ session: string }>();
@@ -283,8 +291,9 @@ async function submit() {
     else if (finish.note.trim()) parts.push("note waits for the next turn");
     notify(`${review.value?.pr}: ${parts.join(", ")}.`);
     await refreshQueue();
-    const next = nextSession(props.session);
-    await router.push(next ? reviewRoute(next) : reviewQueueRoute());
+    const mine = isMine(review.value?.author ?? "");
+    const next = nextSession(props.session, mine);
+    await router.push(next ? reviewRoute(next) : mine ? myPrsRoute() : reviewQueueRoute());
   } catch (e) {
     finish.error =
       e instanceof WipsError && e.status === 409
@@ -292,6 +301,19 @@ async function submit() {
         : (e as Error).message;
   } finally {
     finish.busy = false;
+  }
+}
+
+/** Read the posted threads from GitHub. Only their state changes, so a finished action stays. */
+async function refreshThreads() {
+  const session = props.session;
+  try {
+    const fresh = await wips.refreshThreads(session);
+    if (session !== props.session || !review.value) return;
+    const threads = new Map(fresh.findings.map((f) => [f.finding_id, f.thread]));
+    for (const f of review.value.findings) f.thread = threads.get(f.finding_id) ?? f.thread;
+  } catch {
+    // the stored state stays on screen
   }
 }
 
@@ -306,6 +328,7 @@ watch(
     finish.note = "";
     finish.body = "";
     const loaded = await load();
+    if (loaded) void refreshThreads();
     current.value = openCards.value[0]?.finding_id ?? cards.value[0]?.finding_id;
     if (loaded) finish.verdict = loaded.proposed_verdict;
     transcript.value = loaded?.transcript

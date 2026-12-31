@@ -175,6 +175,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/peer-review/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Prs Route */
+        get: operations["list_my_peer_review_prs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/peer-review/queue": {
         parameters: {
             query?: never;
@@ -203,6 +220,23 @@ export interface paths {
         get: operations["list_peer_review_requests"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/peer-review/requests/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh Requests Route */
+        post: operations["refresh_peer_review_requests"];
         delete?: never;
         options?: never;
         head?: never;
@@ -340,6 +374,23 @@ export interface paths {
         put?: never;
         /** Submit */
         post: operations["submit_peer_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/peer-review/{session}/threads/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh Threads */
+        post: operations["refresh_peer_review_threads"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1129,7 +1180,7 @@ export interface components {
             /** Start Line */
             start_line: number;
             status: components["schemas"]["FindingStatus"];
-            /** @description the posted thread's resolved and outdated state, from the thread-state sync */
+            /** @description the posted thread's resolved and outdated state, as last read */
             thread?: components["schemas"]["ThreadInfo"] | null;
             /**
              * Turn
@@ -1238,6 +1289,50 @@ export interface components {
              */
             severity?: ("high" | "medium" | "low") | null;
         };
+        /** MyPrList */
+        MyPrList: {
+            /**
+             * Prs
+             * @description my open PRs, drafts included, most recently updated first
+             */
+            prs: components["schemas"]["MyPrView"][];
+            /**
+             * Reload Seconds
+             * @description how often the page should ask again
+             */
+            reload_seconds: number;
+        };
+        /**
+         * MyPrView
+         * @description One open PR I am the author of, as the queue page lists it. Listed only, never auto-started.
+         */
+        MyPrView: {
+            /** Author */
+            author: string;
+            /** Draft */
+            draft: boolean;
+            /**
+             * Has Session
+             * @description a peer-review session exists for the PR
+             */
+            has_session: boolean;
+            /**
+             * Pr
+             * @description `owner/repo#N`
+             */
+            pr: string;
+            /** Pr Number */
+            pr_number: number;
+            /** Repo */
+            repo: string;
+            /**
+             * Session
+             * @description the session id a start creates or created
+             */
+            session: string;
+            /** Title */
+            title: string;
+        };
         /**
          * Outcome
          * @description The follow-up verdict: did the PR act on the comment? `not_addressed` cases are never stored.
@@ -1345,6 +1440,11 @@ export interface components {
              * @description sessions with open findings, oldest first
              */
             queue: components["schemas"]["QueueItem"][];
+            /**
+             * Viewer
+             * @description my GitHub login; an item with this author is on my own PR
+             */
+            viewer: string;
         };
         /**
          * RecomputeAck
@@ -1361,6 +1461,15 @@ export interface components {
              * @description cases whose lenses were recomputed
              */
             recomputed: number;
+        };
+        /** RefreshRequestsBody */
+        RefreshRequestsBody: {
+            /**
+             * Force
+             * @description poll now, however recent the last poll is
+             * @default false
+             */
+            force: boolean;
         };
         /**
          * RejectReason
@@ -1524,6 +1633,16 @@ export interface components {
              * @description whether WIPS starts a review automatically when the checks pass
              */
             auto_start: boolean;
+            /**
+             * Poll Error
+             * @description why the last poll failed, empty when it worked; the list is then older
+             */
+            poll_error: string;
+            /**
+             * Polled At
+             * @description when GitHub was last polled; None before the first poll
+             */
+            polled_at: string | null;
             /**
              * Requests
              * @description the PRs of the last poll, in poll order
@@ -1907,7 +2026,7 @@ export interface components {
         };
         /**
          * ThreadInfo
-         * @description A posted finding's GitHub thread state, from the thread-state sync.
+         * @description A posted finding's GitHub thread state, as last read.
          */
         ThreadInfo: {
             /**
@@ -2147,12 +2266,15 @@ export type SchemaHooksResult = components['schemas']['HooksResult'];
 export type SchemaInputResult = components['schemas']['InputResult'];
 export type SchemaLabelAck = components['schemas']['LabelAck'];
 export type SchemaLabelBody = components['schemas']['LabelBody'];
+export type SchemaMyPrList = components['schemas']['MyPrList'];
+export type SchemaMyPrView = components['schemas']['MyPrView'];
 export type SchemaOutcome = components['schemas']['Outcome'];
 export type SchemaPlannedCheck = components['schemas']['PlannedCheck'];
 export type SchemaPlannedSetup = components['schemas']['PlannedSetup'];
 export type SchemaQueueItem = components['schemas']['QueueItem'];
 export type SchemaQueueResponse = components['schemas']['QueueResponse'];
 export type SchemaRecomputeAck = components['schemas']['RecomputeAck'];
+export type SchemaRefreshRequestsBody = components['schemas']['RefreshRequestsBody'];
 export type SchemaRejectReason = components['schemas']['RejectReason'];
 export type SchemaRepoPlan = components['schemas']['RepoPlan'];
 export type SchemaRepoResult = components['schemas']['RepoResult'];
@@ -2529,6 +2651,26 @@ export interface operations {
             };
         };
     };
+    list_my_peer_review_prs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPrList"];
+                };
+            };
+        };
+    };
     list_peer_review_queue: {
         parameters: {
             query?: never;
@@ -2565,6 +2707,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReviewRequestList"];
+                };
+            };
+        };
+    };
+    refresh_peer_review_requests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshRequestsBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewRequestList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2830,6 +3005,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubmitAck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_peer_review_threads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionReview"];
                 };
             };
             /** @description Validation Error */

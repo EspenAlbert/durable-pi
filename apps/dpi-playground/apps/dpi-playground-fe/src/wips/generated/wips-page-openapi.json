@@ -1383,7 +1383,7 @@
                 "type": "null"
               }
             ],
-            "description": "the posted thread's resolved and outdated state, from the thread-state sync"
+            "description": "the posted thread's resolved and outdated state, as last read"
           },
           "turn": {
             "description": "the review turn that raised it",
@@ -1600,6 +1600,81 @@
         "title": "LabelBody",
         "type": "object"
       },
+      "MyPrList": {
+        "properties": {
+          "prs": {
+            "description": "my open PRs, drafts included, most recently updated first",
+            "items": {
+              "$ref": "#/components/schemas/MyPrView"
+            },
+            "title": "Prs",
+            "type": "array"
+          },
+          "reload_seconds": {
+            "description": "how often the page should ask again",
+            "title": "Reload Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "prs",
+          "reload_seconds"
+        ],
+        "title": "MyPrList",
+        "type": "object"
+      },
+      "MyPrView": {
+        "description": "One open PR I am the author of, as the queue page lists it. Listed only, never auto-started.",
+        "properties": {
+          "author": {
+            "title": "Author",
+            "type": "string"
+          },
+          "draft": {
+            "title": "Draft",
+            "type": "boolean"
+          },
+          "has_session": {
+            "description": "a peer-review session exists for the PR",
+            "title": "Has Session",
+            "type": "boolean"
+          },
+          "pr": {
+            "description": "`owner/repo#N`",
+            "title": "Pr",
+            "type": "string"
+          },
+          "pr_number": {
+            "title": "Pr Number",
+            "type": "integer"
+          },
+          "repo": {
+            "title": "Repo",
+            "type": "string"
+          },
+          "session": {
+            "description": "the session id a start creates or created",
+            "title": "Session",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pr",
+          "repo",
+          "pr_number",
+          "title",
+          "author",
+          "draft",
+          "session",
+          "has_session"
+        ],
+        "title": "MyPrView",
+        "type": "object"
+      },
       "Outcome": {
         "description": "The follow-up verdict: did the PR act on the comment? `not_addressed` cases are never stored.",
         "enum": [
@@ -1781,10 +1856,16 @@
             },
             "title": "Queue",
             "type": "array"
+          },
+          "viewer": {
+            "description": "my GitHub login; an item with this author is on my own PR",
+            "title": "Viewer",
+            "type": "string"
           }
         },
         "required": [
-          "queue"
+          "queue",
+          "viewer"
         ],
         "title": "QueueResponse",
         "type": "object"
@@ -1808,6 +1889,18 @@
           "pr_level"
         ],
         "title": "RecomputeAck",
+        "type": "object"
+      },
+      "RefreshRequestsBody": {
+        "properties": {
+          "force": {
+            "default": false,
+            "description": "poll now, however recent the last poll is",
+            "title": "Force",
+            "type": "boolean"
+          }
+        },
+        "title": "RefreshRequestsBody",
         "type": "object"
       },
       "RejectReason": {
@@ -2098,6 +2191,24 @@
             "title": "Auto Start",
             "type": "boolean"
           },
+          "poll_error": {
+            "description": "why the last poll failed, empty when it worked; the list is then older",
+            "title": "Poll Error",
+            "type": "string"
+          },
+          "polled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "when GitHub was last polled; None before the first poll",
+            "title": "Polled At"
+          },
           "requests": {
             "description": "the PRs of the last poll, in poll order",
             "items": {
@@ -2109,7 +2220,9 @@
         },
         "required": [
           "auto_start",
-          "requests"
+          "requests",
+          "polled_at",
+          "poll_error"
         ],
         "title": "ReviewRequestList",
         "type": "object"
@@ -2760,7 +2873,7 @@
       },
       "ThreadInfo": {
         "additionalProperties": true,
-        "description": "A posted finding's GitHub thread state, from the thread-state sync.",
+        "description": "A posted finding's GitHub thread state, as last read.",
         "properties": {
           "outdated": {
             "description": "the commented lines changed in a later push",
@@ -3713,6 +3826,27 @@
         ]
       }
     },
+    "/peer-review/mine": {
+      "get": {
+        "operationId": "list_my_peer_review_prs",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyPrList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "My Prs Route",
+        "tags": [
+          "peer_review"
+        ]
+      }
+    },
     "/peer-review/queue": {
       "get": {
         "operationId": "list_peer_review_queue",
@@ -3750,6 +3884,47 @@
           }
         },
         "summary": "Requests Route",
+        "tags": [
+          "peer_review"
+        ]
+      }
+    },
+    "/peer-review/requests/refresh": {
+      "post": {
+        "operationId": "refresh_peer_review_requests",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshRequestsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewRequestList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Refresh Requests Route",
         "tags": [
           "peer_review"
         ]
@@ -4140,6 +4315,48 @@
           }
         },
         "summary": "Submit",
+        "tags": [
+          "peer_review"
+        ]
+      }
+    },
+    "/peer-review/{session}/threads/refresh": {
+      "post": {
+        "operationId": "refresh_peer_review_threads",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session",
+            "required": true,
+            "schema": {
+              "title": "Session",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionReview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Refresh Threads",
         "tags": [
           "peer_review"
         ]

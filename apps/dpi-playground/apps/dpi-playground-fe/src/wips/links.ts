@@ -1,6 +1,7 @@
 // Routes for the views, and the GitHub links the review pages show.
 
 export const reviewQueueRoute = () => "/peer-review";
+export const myPrsRoute = () => "/my-prs";
 export const reviewRoute = (session: string) => `/peer-review/${encodeURIComponent(session)}`;
 
 export function evalCasesRoute(

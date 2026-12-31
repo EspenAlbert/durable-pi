@@ -4,7 +4,7 @@ The web interface of the Durable Agent Network. It runs no agents. The **hub** (
 
 See the [repository README](../../README.md) for screenshots, the network setup and the demo.
 
-The FE also holds the **review pages** for WIPS peer reviews: a queue, a review page per session, and an eval-case labeling page. They are clients of the WIPS review API, reached through the hub's `/api/wips` proxy, so a review links to its agent transcript on the same origin.
+The FE also holds the **review pages** for WIPS peer reviews: a queue, a review page per session, a list of your own open PRs, and an eval-case labeling page. They are clients of the WIPS review API, reached through the hub's `/api/wips` proxy, so a review links to its agent transcript on the same origin.
 
 ## Run
 
@@ -68,10 +68,12 @@ apps/dpi-playground-fe/src/
                                   Tools, Extend (ExtensionsPanel),
                                 AgentView + TranscriptItem + JobCard + Composer,
                                 NewSessionDialog + DirBrowser, PromptDialog, ModelPicker,
-                                WipsShell (the review pages' frame)
-  views/                        ReviewQueue, ReviewPage, EvalCases
+                                NeedsMe (the open reviews, mine or others'), PageNav (the top bar's
+                                page links), WipsShell (the review pages' frame)
+  views/                        ReviewQueue, ReviewPage, MyPrs, EvalCases
   wips/                         api.ts (one function per WIPS route), generated/ (`just wips-page-client`
                                 in the py-src workspace; do not edit), keys.ts, links.ts, queue.ts,
+                                reviewActions.ts,
                                 transcript.ts, format.ts, review.css
   style.css, network.css, jobs.css, extensions.css
 tests/                          hub.test.ts, network-ui.mjs, device-ui.mjs, agent-features.mjs,

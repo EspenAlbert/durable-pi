@@ -14,6 +14,7 @@ import {
   Activity,
 } from "lucide-vue-next";
 import NetworkSidebar from "./components/NetworkSidebar.vue";
+import PageNav from "./components/PageNav.vue";
 import AgentView from "./components/AgentView.vue";
 import Inspector from "./components/Inspector.vue";
 import OfflinePanel from "./components/OfflinePanel.vue";
@@ -169,6 +170,7 @@ onBeforeUnmount(() => {
           {{ network.devices.value.length }} online</span
         >
       </div>
+      <PageNav />
       <div class="top-actions">
         <span class="connection"
           ><i :class="{ online: streamState === 'live' }" />{{
