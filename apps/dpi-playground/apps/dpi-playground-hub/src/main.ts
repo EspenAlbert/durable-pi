@@ -107,6 +107,9 @@ if (args.includes("--dev")) {
   app.use(vite.middlewares);
 } else {
   app.use(express.static(resolve(appDir, "apps/dpi-playground-fe/dist")));
+  // A missing hashed asset (a tab older than the last build) is a 404, not the page: answering
+  // with index.html makes the browser reject it as a module with a text/html MIME type.
+  app.use("/assets", (_req, res) => res.sendStatus(404));
   app.get("/{*path}", (_req, res) =>
     res.sendFile(resolve(appDir, "apps/dpi-playground-fe/dist/index.html")),
   );

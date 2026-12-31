@@ -1,6 +1,6 @@
 // Start, reset, finish, and ignore a PR's review, shared by the queue page and the My PRs page. A
 // start and a reset run with the page's model and effort choice (blank: the WIPS defaults).
-import { reactive, ref } from "vue";
+import { ref } from "vue";
 import { notify } from "../client/store";
 import { wips, type IgnoredPr } from "./api";
 import { reviewRoute } from "./links";
@@ -12,7 +12,9 @@ type Busy = "assess" | "start" | "reset" | "done" | "ignore" | undefined;
 export function useReviewActions(refresh: () => Promise<unknown>) {
   /** Keyed by PR for a start or an ignore, by session for a reset or a done. */
   const busy = ref<Record<string, Busy>>({});
-  const choice = reactive(defaultChoice());
+  // A ref, not reactive(): the page binds it with `v-model`, which replaces the whole value, and a
+  // template cannot reassign a reactive() const, so the pick would never reach start or reset.
+  const choice = ref(defaultChoice());
   const ignored = ref<IgnoredPr[]>([]);
 
   async function attempt(key: string, kind: Busy, label: string, action: () => Promise<unknown>) {
@@ -31,10 +33,10 @@ export function useReviewActions(refresh: () => Promise<unknown>) {
 
   const startPr = (pr: string) =>
     attempt(pr, "start", pr, async () => {
-      const result = await wips.start(pr, { ...choice });
+      const result = await wips.start(pr, { ...choice.value });
       const text =
         result.status === "started"
-          ? `${pr}: review started (turn ${result.turn ?? "?"}, ${choiceLabel(choice)}).`
+          ? `${pr}: review started (turn ${result.turn ?? "?"}, ${choiceLabel(choice.value)}).`
           : `${pr}: ${result.status}.`;
       notify(text, { href: reviewRoute(result.session), label: "Open review" });
     });
@@ -42,14 +44,14 @@ export function useReviewActions(refresh: () => Promise<unknown>) {
   /** Delete the review and start it again from turn 1, with the page's model and effort. */
   async function reset(review: { session: string; pr: string }) {
     const ok = window.confirm(
-      `Reset the review of ${review.pr} (${choiceLabel(choice)})?\n\n` +
+      `Reset the review of ${review.pr} (${choiceLabel(choice.value)})?\n\n` +
         "This archives its durable-pi session (stopping a running turn) and removes its findings, " +
         "turns and its workspace, PR clone included; your labels are kept aside. Then a new review " +
         "starts at turn 1 (the clone and installs run again).",
     );
     if (!ok) return false;
     return attempt(review.session, "reset", review.pr, async () => {
-      const result = await wips.reset(review.session, { ...choice });
+      const result = await wips.reset(review.session, { ...choice.value });
       notify(
         `${review.pr}: reset; review ${result.started.status} (turn ${result.started.turn ?? "?"}).`,
         {

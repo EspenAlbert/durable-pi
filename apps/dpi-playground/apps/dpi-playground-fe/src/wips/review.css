@@ -73,6 +73,10 @@
 .wips-section h1 {
   font-size: 20px;
 }
+.wips-finish textarea[aria-invalid="true"] {
+  border-color: #c0485a;
+  outline-color: #c0485a;
+}
 .wips-error {
   color: #ff9aa6;
   background: #3a1c22;

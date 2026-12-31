@@ -347,9 +347,11 @@ const verdicts: { value: Verdict; label: string }[] = [
   { value: "request_changes", label: "Request changes" },
   { value: "comment", label: "Keep local (comment)" },
 ];
+/** Approve and Request changes go to GitHub, and WIPS rejects them without a review body. */
+const bodyMissing = computed(() => finish.verdict !== "comment" && !finish.body.trim());
 
 async function submit() {
-  if (finish.busy) return;
+  if (finish.busy || bodyMissing.value) return;
   finish.busy = true;
   finish.error = "";
   try {
@@ -856,9 +858,18 @@ const reasonLabel: Record<RejectReason, string> = {
             v-model="finish.body"
             rows="2"
             :disabled="finish.verdict === 'comment'"
-            :placeholder="finish.verdict === 'comment' ? 'A comment verdict stays local' : ''"
+            :required="finish.verdict !== 'comment'"
+            :aria-invalid="bodyMissing"
+            :placeholder="
+              finish.verdict === 'comment'
+                ? 'A comment verdict stays local'
+                : `Required: ${humanize(finish.verdict)} needs a review body`
+            "
           />
         </label>
+        <p v-if="bodyMissing" class="muted">
+          Write a review body before you {{ humanize(finish.verdict).toLowerCase() }}.
+        </p>
         <label>Note for the reviewer's next turn <textarea v-model="finish.note" rows="2" /></label>
         <fieldset class="wips-radios">
           <legend>When</legend>
@@ -881,7 +892,7 @@ const reasonLabel: Record<RejectReason, string> = {
           {{ openCards.length }} findings are still open; submitting leaves them as they are.
         </p>
         <p v-if="finish.error" class="wips-error">{{ finish.error }}</p>
-        <button class="primary" :disabled="finish.busy" @click="submit">
+        <button class="primary" :disabled="finish.busy || bodyMissing" @click="submit">
           <Send :size="16" />{{ finish.busy ? "Submitting…" : "Submit and go to the next review" }}
         </button>
       </section>
