@@ -28,19 +28,13 @@
           "severity": {
             "anyOf": [
               {
-                "enum": [
-                  "high",
-                  "medium",
-                  "low"
-                ],
-                "type": "string"
+                "$ref": "#/components/schemas/Severity"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "the finding's severity after the action",
-            "title": "Severity"
+            "description": "the finding's severity after the action"
           },
           "status": {
             "description": "done, or replayed when this action was already taken",
@@ -93,19 +87,13 @@
           "severity": {
             "anyOf": [
               {
-                "enum": [
-                  "high",
-                  "medium",
-                  "low"
-                ],
-                "type": "string"
+                "$ref": "#/components/schemas/Severity"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "the new severity; `set_severity` requires it",
-            "title": "Severity"
+            "description": "the new severity; `set_severity` requires it"
           }
         },
         "required": [
@@ -115,6 +103,7 @@
         "type": "object"
       },
       "ActionKind": {
+        "description": "One action the review page took on a finding.",
         "enum": [
           "post",
           "edit_and_post",
@@ -194,14 +183,8 @@
             "type": "boolean"
           },
           "severity": {
-            "description": "your severity; the classifier's was a suggestion",
-            "enum": [
-              "high",
-              "medium",
-              "low"
-            ],
-            "title": "Severity",
-            "type": "string"
+            "$ref": "#/components/schemas/Severity",
+            "description": "your severity; the classifier's was a suggestion"
           },
           "start_line": {
             "description": "first line of the finding, new side",
@@ -383,18 +366,12 @@
           "severity": {
             "anyOf": [
               {
-                "enum": [
-                  "high",
-                  "medium",
-                  "low"
-                ],
-                "type": "string"
+                "$ref": "#/components/schemas/Severity"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Severity"
+            ]
           }
         },
         "required": [
@@ -1507,14 +1484,8 @@
             "title": "Drop Reason"
           },
           "effective_severity": {
-            "description": "my severity when set, else the classifier's",
-            "enum": [
-              "high",
-              "medium",
-              "low"
-            ],
-            "title": "Effective Severity",
-            "type": "string"
+            "$ref": "#/components/schemas/Severity",
+            "description": "my severity when set, else the classifier's"
           },
           "end_line": {
             "title": "End Line",
@@ -1541,19 +1512,13 @@
           "my_severity": {
             "anyOf": [
               {
-                "enum": [
-                  "high",
-                  "medium",
-                  "low"
-                ],
-                "type": "string"
+                "$ref": "#/components/schemas/Severity"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "my severity, set by set_severity; None before",
-            "title": "My Severity"
+            "description": "my severity, set by set_severity; None before"
           },
           "path": {
             "title": "Path",
@@ -1565,14 +1530,8 @@
             "type": "boolean"
           },
           "severity": {
-            "description": "the classifier's severity; the page sorts by it, so cards never jump",
-            "enum": [
-              "high",
-              "medium",
-              "low"
-            ],
-            "title": "Severity",
-            "type": "string"
+            "$ref": "#/components/schemas/Severity",
+            "description": "the classifier's severity; the page sorts by it, so cards never jump"
           },
           "start_line": {
             "title": "Start Line",
@@ -1900,19 +1859,13 @@
           "severity": {
             "anyOf": [
               {
-                "enum": [
-                  "high",
-                  "medium",
-                  "low"
-                ],
-                "type": "string"
+                "$ref": "#/components/schemas/Severity"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "high, medium, or low; None when unlabeled",
-            "title": "Severity"
+            "description": "high, medium, or low; None when unlabeled"
           }
         },
         "required": [
@@ -1944,19 +1897,13 @@
           "my_severity": {
             "anyOf": [
               {
-                "enum": [
-                  "high",
-                  "medium",
-                  "low"
-                ],
-                "type": "string"
+                "$ref": "#/components/schemas/Severity"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "my severity, when I set one",
-            "title": "My Severity"
+            "description": "my severity, when I set one"
           },
           "path": {
             "default": "",
@@ -1966,19 +1913,13 @@
           "severity": {
             "anyOf": [
               {
-                "enum": [
-                  "high",
-                  "medium",
-                  "low"
-                ],
-                "type": "string"
+                "$ref": "#/components/schemas/Severity"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "the classifier's severity",
-            "title": "Severity"
+            "description": "the classifier's severity"
           },
           "start_line": {
             "default": 0,
@@ -2742,9 +2683,8 @@
         "description": "One review-page action: a stored `peer_review.labels` document with its finding.",
         "properties": {
           "action": {
-            "description": "post, edit_and_post, reject, set_severity, add_finding, verdict, ...",
-            "title": "Action",
-            "type": "string"
+            "$ref": "#/components/schemas/ActionKind",
+            "description": "post, edit_and_post, reject, set_severity, add_finding, verdict, ..."
           },
           "created_at": {
             "anyOf": [
@@ -2825,34 +2765,22 @@
           "severity_after": {
             "anyOf": [
               {
-                "enum": [
-                  "high",
-                  "medium",
-                  "low"
-                ],
-                "type": "string"
+                "$ref": "#/components/schemas/Severity"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Severity After"
+            ]
           },
           "severity_before": {
             "anyOf": [
               {
-                "enum": [
-                  "high",
-                  "medium",
-                  "low"
-                ],
-                "type": "string"
+                "$ref": "#/components/schemas/Severity"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Severity Before"
+            ]
           },
           "verdict": {
             "anyOf": [
@@ -3442,6 +3370,16 @@
         "title": "SetupResult",
         "type": "object"
       },
+      "Severity": {
+        "description": "How much a finding hurts: high breaks users, medium costs a maintainer, low is polish.\n\nA `StrEnum`, so it compares and serializes as its plain value (`\"high\"`), and the stored\ndocuments and the API keep the same shape as before.",
+        "enum": [
+          "high",
+          "medium",
+          "low"
+        ],
+        "title": "Severity",
+        "type": "string"
+      },
       "StartAck": {
         "description": "The hub start's result.",
         "properties": {
@@ -3633,18 +3571,12 @@
           "severity": {
             "anyOf": [
               {
-                "enum": [
-                  "high",
-                  "medium",
-                  "low"
-                ],
-                "type": "string"
+                "$ref": "#/components/schemas/Severity"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Severity"
+            ]
           },
           "why": {
             "default": "",

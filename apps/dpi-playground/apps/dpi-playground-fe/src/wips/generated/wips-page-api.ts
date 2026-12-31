@@ -591,11 +591,8 @@ export interface components {
              * @description the idempotency key of the label this action wrote
              */
             label_id: string;
-            /**
-             * Severity
-             * @description the finding's severity after the action
-             */
-            severity: ("high" | "medium" | "low") | null;
+            /** @description the finding's severity after the action */
+            severity: components["schemas"]["Severity"] | null;
             /**
              * Status
              * @description done, or replayed when this action was already taken
@@ -616,14 +613,12 @@ export interface components {
             message?: string | null;
             /** @description why the finding does not stand; `reject` requires it */
             reject_reason?: components["schemas"]["RejectReason"] | null;
-            /**
-             * Severity
-             * @description the new severity; `set_severity` requires it
-             */
-            severity?: ("high" | "medium" | "low") | null;
+            /** @description the new severity; `set_severity` requires it */
+            severity?: components["schemas"]["Severity"] | null;
         };
         /**
          * ActionKind
+         * @description One action the review page took on a finding.
          * @enum {string}
          */
         ActionKind: "post" | "edit_and_post" | "reject" | "set_severity" | "add_finding" | "verdict" | "submit" | "eval_candidate" | "use_question";
@@ -680,12 +675,8 @@ export interface components {
              * @default false
              */
             post: boolean;
-            /**
-             * Severity
-             * @description your severity; the classifier's was a suggestion
-             * @enum {string}
-             */
-            severity: "high" | "medium" | "low";
+            /** @description your severity; the classifier's was a suggestion */
+            severity: components["schemas"]["Severity"];
             /**
              * Start Line
              * @description first line of the finding, new side
@@ -787,8 +778,7 @@ export interface components {
              * @default
              */
             note: string;
-            /** Severity */
-            severity?: ("high" | "medium" | "low") | null;
+            severity?: components["schemas"]["Severity"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -1410,12 +1400,8 @@ export interface components {
              * @description why a dropped finding never reached the queue
              */
             drop_reason?: string | null;
-            /**
-             * Effective Severity
-             * @description my severity when set, else the classifier's
-             * @enum {string}
-             */
-            effective_severity: "high" | "medium" | "low";
+            /** @description my severity when set, else the classifier's */
+            effective_severity: components["schemas"]["Severity"];
             /** End Line */
             end_line: number;
             /**
@@ -1430,11 +1416,8 @@ export interface components {
             lens: string;
             /** Message */
             message: string;
-            /**
-             * My Severity
-             * @description my severity, set by set_severity; None before
-             */
-            my_severity?: ("high" | "medium" | "low") | null;
+            /** @description my severity, set by set_severity; None before */
+            my_severity?: components["schemas"]["Severity"] | null;
             /** Path */
             path: string;
             /**
@@ -1442,12 +1425,8 @@ export interface components {
              * @description the reviewer claimed the issue is outside the PR's changed hunks
              */
             pre_existing: boolean;
-            /**
-             * Severity
-             * @description the classifier's severity; the page sorts by it, so cards never jump
-             * @enum {string}
-             */
-            severity: "high" | "medium" | "low";
+            /** @description the classifier's severity; the page sorts by it, so cards never jump */
+            severity: components["schemas"]["Severity"];
             /** Start Line */
             start_line: number;
             status: components["schemas"]["FindingStatus"];
@@ -1602,11 +1581,8 @@ export interface components {
              * @default
              */
             note: string;
-            /**
-             * Severity
-             * @description high, medium, or low; None when unlabeled
-             */
-            severity?: ("high" | "medium" | "low") | null;
+            /** @description high, medium, or low; None when unlabeled */
+            severity?: components["schemas"]["Severity"] | null;
         };
         /**
          * LabeledFinding
@@ -1629,21 +1605,15 @@ export interface components {
              * @default
              */
             message: string;
-            /**
-             * My Severity
-             * @description my severity, when I set one
-             */
-            my_severity?: ("high" | "medium" | "low") | null;
+            /** @description my severity, when I set one */
+            my_severity?: components["schemas"]["Severity"] | null;
             /**
              * Path
              * @default
              */
             path: string;
-            /**
-             * Severity
-             * @description the classifier's severity
-             */
-            severity?: ("high" | "medium" | "low") | null;
+            /** @description the classifier's severity */
+            severity?: components["schemas"]["Severity"] | null;
             /**
              * Start Line
              * @default 0
@@ -2096,11 +2066,8 @@ export interface components {
          * @description One review-page action: a stored `peer_review.labels` document with its finding.
          */
         ReviewLabelView: {
-            /**
-             * Action
-             * @description post, edit_and_post, reject, set_severity, add_finding, verdict, ...
-             */
-            action: string;
+            /** @description post, edit_and_post, reject, set_severity, add_finding, verdict, ... */
+            action: components["schemas"]["ActionKind"];
             /** Created At */
             created_at?: string | null;
             /**
@@ -2140,10 +2107,8 @@ export interface components {
              * @description the session id; `{session}@deleted-{time}` for a deleted review
              */
             session: string;
-            /** Severity After */
-            severity_after?: ("high" | "medium" | "low") | null;
-            /** Severity Before */
-            severity_before?: ("high" | "medium" | "low") | null;
+            severity_after?: components["schemas"]["Severity"] | null;
+            severity_before?: components["schemas"]["Severity"] | null;
             /** Verdict */
             verdict?: string | null;
             versions?: components["schemas"]["ReviewVersions"];
@@ -2475,6 +2440,15 @@ export interface components {
             tail: string;
         };
         /**
+         * Severity
+         * @description How much a finding hurts: high breaks users, medium costs a maintainer, low is polish.
+         *
+         *     A `StrEnum`, so it compares and serializes as its plain value (`"high"`), and the stored
+         *     documents and the API keep the same shape as before.
+         * @enum {string}
+         */
+        Severity: "high" | "medium" | "low";
+        /**
          * StartAck
          * @description The hub start's result.
          */
@@ -2592,8 +2566,7 @@ export interface components {
         Suggestion: {
             /** Keep */
             keep: boolean;
-            /** Severity */
-            severity?: ("high" | "medium" | "low") | null;
+            severity?: components["schemas"]["Severity"] | null;
             /**
              * Why
              * @default
@@ -2984,6 +2957,7 @@ export type SchemaRunCreateBody = components['schemas']['RunCreateBody'];
 export type SchemaRunResponse = components['schemas']['RunResponse'];
 export type SchemaSessionReview = components['schemas']['SessionReview'];
 export type SchemaSetupResult = components['schemas']['SetupResult'];
+export type SchemaSeverity = components['schemas']['Severity'];
 export type SchemaStartAck = components['schemas']['StartAck'];
 export type SchemaStartBody = components['schemas']['StartBody'];
 export type SchemaSubmitAck = components['schemas']['SubmitAck'];

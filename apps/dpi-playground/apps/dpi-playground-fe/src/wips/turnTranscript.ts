@@ -60,7 +60,7 @@ export function splitTurns(items: readonly TranscriptItem[]): TurnSegment[] {
 
 /**
  * The top-level sections of the review and follow-up prompts (py-play
- * `agent_spawner/review/prompts.py`, and the reviewer note in `wips/peer_review/workflow.py`).
+ * `review_kit/prompts.py`, and the reviewer note in `wips/peer_review/workflow.py`).
  * Only these split a prompt: the lens and assessment bodies carry their own `## ` headings
  * (`What matters here`), which stay inside their section. A prompt with none of them splits on
  * every `## ` heading.
