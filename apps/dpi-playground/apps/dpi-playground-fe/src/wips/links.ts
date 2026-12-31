@@ -3,14 +3,18 @@
 export const reviewQueueRoute = () => "/peer-review";
 export const myPrsRoute = () => "/my-prs";
 export const reviewRoute = (session: string) => `/peer-review/${encodeURIComponent(session)}`;
+/** The full-screen turn transcript of a review, opened on one turn's tab when given. */
+export const turnTranscriptRoute = (session: string, turn?: number) =>
+  `${reviewRoute(session)}/transcript${turn ? `?turn=${turn}` : ""}`;
 
 export function evalCasesRoute(
-  filters: { repo?: string; lens?: string; unlabeled?: boolean } = {},
+  filters: { repo?: string; lens?: string; unlabeled?: boolean; candidates?: boolean } = {},
 ) {
   const query = new URLSearchParams();
   if (filters.repo) query.set("repo", filters.repo);
   if (filters.lens) query.set("lens", filters.lens);
   if (filters.unlabeled) query.set("unlabeled", "1");
+  if (filters.candidates) query.set("candidates", "1");
   return query.size ? `/eval/cases?${query}` : "/eval/cases";
 }
 

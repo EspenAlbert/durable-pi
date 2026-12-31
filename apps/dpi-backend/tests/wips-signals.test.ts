@@ -1397,3 +1397,79 @@ test("a failed setup skips the checks, and the next turn retries it without a lo
     await f.cleanup();
   }
 });
+
+// ---------------------------------------------------------------- t21-95, t21-102: model, thinking level, usage
+
+test("a plan's model and thinking level apply from its turn on, and each report carries the turn's usage", async () => {
+  const t = await tempStore();
+  const token = newToken();
+  const server = await bootServer({ home: join(t.root, "home"), startDirs: t.work, token });
+  const wips = new StubWips();
+  const wipsUrl = await wips.start();
+  try {
+    const client = new DpiClient(server.base, token);
+    const session = await client.createSession({ name: "WIPS model", cwd: t.work, model: faux });
+    const main = client.agent(session.id, "main");
+    const { taskId } = await main.startWipsJob({ wipsUrl, session: "wip-model" });
+    await until(async () => parkedInAwaitWake(await where(client, session.id, taskId)), 5000, "await_wake");
+    const wake = (turn: number) =>
+      client.session(session.id).signal(taskId, {
+        kind: "wips.wake",
+        key: `turn-${turn}`,
+        value: { reason: "t21-95", eventRefs: [] },
+      });
+    const run = async (turn: number) => {
+      await wake(turn);
+      await until(async () => wips.reportOf(turn) !== undefined, 30000, `the turn ${turn} report`);
+      return wips.reportOf(turn)!;
+    };
+
+    // Turn 1 switches the conversation to the second model and a high thinking level (a session starts low).
+    wips.plans.set(1, {
+      action: "turn",
+      prompt: "first turn",
+      files: [],
+      model: { provider: "faux", model_id: "mirror" },
+      thinking_level: "high",
+    });
+    const first = await run(1);
+    assert.deepEqual(first.model, { provider: "faux", model_id: "mirror" }, "the turn ran on the planned model");
+    assert.equal(first.thinking_level, "high");
+    assert.equal((await main.get()).config.model?.modelId, "mirror", "the conversation keeps the switch");
+    assert.ok(first.usage, "the report carries the usage");
+    assert.ok(first.usage!.output > 0 && first.usage!.total_tokens > 0, "the turn spent tokens");
+    assert.equal(first.usage!.cost, null, "the faux model has no price");
+
+    // Turn 2 names no model: the conversation keeps the first switch, and the usage is this turn's only.
+    wips.plans.set(2, { action: "turn", prompt: "second turn", files: [] });
+    const second = await run(2);
+    assert.deepEqual(second.model, { provider: "faux", model_id: "mirror" });
+    assert.equal(second.thinking_level, "high");
+    // Both turns echo a prompt of about the same length: a ledger total would be about twice the first.
+    assert.ok(second.usage!.output > 0);
+    assert.ok(
+      second.usage!.output < first.usage!.output * 1.5,
+      `the second report is a delta, not the ledger total: ${JSON.stringify([first.usage, second.usage])}`,
+    );
+
+    // Turn 3 asks for a model the device does not serve: the conversation keeps its model and says so.
+    wips.plans.set(3, {
+      action: "turn",
+      prompt: "third turn",
+      files: [],
+      model: { provider: "fireworks", model_id: "accounts/fireworks/models/nope" },
+    });
+    const third = await run(3);
+    assert.deepEqual(third.model, { provider: "faux", model_id: "mirror" });
+    const steps = await stepTexts(main, "wips.step");
+    assert.ok(steps.includes("Turn 1: switched to model faux/mirror, thinking high."), steps.join("\n"));
+    assert.ok(
+      steps.some((s) => s.startsWith("Turn 3: model fireworks/accounts/fireworks/models/nope is not served here")),
+      "the unknown model is reported as a step",
+    );
+  } finally {
+    await wips.stop();
+    await server.stop();
+    await t.cleanup();
+  }
+});

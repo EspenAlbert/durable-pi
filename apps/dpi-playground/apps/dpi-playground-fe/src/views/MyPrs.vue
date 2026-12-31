@@ -1,9 +1,13 @@
 <script setup lang="ts">
 // The reviews of my own PRs that need me, then my open PRs, drafts included. A PR is listed only: a
-// review starts when I start it. Searches GitHub on open and then as often as WIPS says.
+// review starts when I start it, with the model and effort picked above the list. A PR without a
+// review can be ignored. Searches GitHub on open and then as often as WIPS says.
 import { onBeforeUnmount, onMounted, ref, watch, watchEffect } from "vue";
-import { ExternalLink, Play, Trash2 } from "lucide-vue-next";
+import { ExternalLink, EyeOff, Play } from "lucide-vue-next";
+import IgnoredList from "../components/IgnoredList.vue";
+import ModelEffortFields from "../components/ModelEffortFields.vue";
 import NeedsMe from "../components/NeedsMe.vue";
+import ReviewRowActions from "../components/ReviewRowActions.vue";
 import WipsShell from "../components/WipsShell.vue";
 import { wips, type MyPr } from "../wips/api";
 import { prUrl, reviewRoute } from "../wips/links";
@@ -33,7 +37,8 @@ async function refresh() {
 }
 
 const refreshAll = () => Promise.all([refresh(), refreshQueue()]);
-const { busy, deleting, startPr, remove } = useReviewActions(refreshAll);
+const { busy, choice, ignored, startPr, reset, done, ignore, unignore, refreshIgnored } =
+  useReviewActions(refreshAll);
 
 let timer: ReturnType<typeof setInterval>;
 function schedule() {
@@ -43,6 +48,7 @@ function schedule() {
 watch(reloadSeconds, schedule);
 onMounted(() => {
   void refresh();
+  void refreshIgnored();
   schedule();
 });
 onBeforeUnmount(() => {
@@ -58,10 +64,11 @@ watchEffect(() => {
   <WipsShell title="My PRs">
     <NeedsMe
       :items="myQueue"
-      :deleting="deleting"
+      :busy="busy"
       :refreshing="refreshing"
       @refresh="refreshAll"
-      @remove="remove"
+      @reset="reset"
+      @done="done"
     />
 
     <section class="wips-section">
@@ -69,6 +76,10 @@ watchEffect(() => {
         <h1>My pull requests</h1>
         <span class="muted">drafts included, never auto started</span>
       </header>
+      <div class="wips-filters">
+        <span class="muted">Start and Reset use</span>
+        <ModelEffortFields v-model="choice" />
+      </div>
       <p v-if="error" class="wips-error">{{ error }}</p>
       <p v-else-if="!loaded" class="muted">Loading…</p>
       <p v-else-if="!myPrs.length" class="muted">You have no open pull request.</p>
@@ -83,25 +94,24 @@ watchEffect(() => {
           <span v-if="mine.draft" class="wips-badge">draft</span>
           <template v-if="mine.has_session">
             <RouterLink class="secondary" :to="reviewRoute(mine.session)">Open review</RouterLink>
+            <ReviewRowActions :review="mine" :busy="busy" @reset="reset(mine)" @done="done(mine)" />
+          </template>
+          <template v-else>
+            <button class="primary small" :disabled="!!busy[mine.pr]" @click="startPr(mine.pr)">
+              <Play :size="16" />{{ busy[mine.pr] === "start" ? "Starting…" : "Start review" }}
+            </button>
             <button
-              class="secondary danger"
-              :disabled="deleting[mine.session]"
-              title="Archive the durable-pi session and remove the review and its workspace"
-              @click="remove(mine)"
+              class="secondary"
+              :disabled="!!busy[mine.pr]"
+              title="Hide this PR until you un-ignore it"
+              @click="ignore(mine.pr)"
             >
-              <Trash2 :size="15" />{{ deleting[mine.session] ? "Deleting…" : "Delete" }}
+              <EyeOff :size="15" />{{ busy[mine.pr] === "ignore" ? "Ignoring…" : "Ignore" }}
             </button>
           </template>
-          <button
-            v-else
-            class="primary small"
-            :disabled="!!busy[mine.pr]"
-            @click="startPr(mine.pr)"
-          >
-            <Play :size="16" />{{ busy[mine.pr] === "start" ? "Starting…" : "Start review" }}
-          </button>
         </li>
       </ul>
+      <IgnoredList :items="ignored" :busy="busy" @unignore="unignore" />
     </section>
   </WipsShell>
 </template>

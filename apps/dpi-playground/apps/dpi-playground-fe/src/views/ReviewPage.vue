@@ -8,15 +8,19 @@ import {
   Bot,
   CircleCheck,
   CircleDot,
+  Cpu,
   ExternalLink,
   FileWarning,
+  FlaskConical,
   FolderCode,
+  MessageCircleQuestion,
   Pencil,
   Plus,
   ScrollText,
   Send,
   X,
 } from "lucide-vue-next";
+import ModelEffortFields from "../components/ModelEffortFields.vue";
 import WipsShell from "../components/WipsShell.vue";
 import { notify } from "../client/store";
 import { markdown } from "../client/markdown";
@@ -26,6 +30,8 @@ import {
   WipsError,
   wips,
   type FindingView,
+  type ModelChoice,
+  type QuestionView,
   type RejectReason,
   type SessionReview,
   type Severity,
@@ -41,10 +47,12 @@ import {
   reviewQueueRoute,
   reviewRoute,
   threadUrl,
+  turnTranscriptRoute,
   zedUrl,
 } from "../wips/links";
 import { isMine, nextSession, refreshQueue } from "../wips/queue";
 import { transcriptRoute } from "../wips/transcript";
+import { choiceLabel, defaultChoice, usageLabel } from "../wips/modelChoice";
 
 const props = defineProps<{ session: string }>();
 const router = useRouter();
@@ -192,14 +200,83 @@ function reject(f: FindingView, reason: RejectReason) {
   });
 }
 
+/** My severity: the classifier's `severity` stays, so the card keeps its place in the order. */
 function setSeverity(f: FindingView, severity: Severity) {
-  if (f.severity === severity || f.status === "rejected") return;
+  if (f.effective_severity === severity || f.status === "rejected") return;
   return run(
     f,
     async () =>
       void (await wips.act(props.session, f.finding_id, { action: "set_severity", severity })),
     false,
   );
+}
+
+/** Mark a posted finding's GitHub comment as an eval case for the weekly ledger run, or unmark it. */
+function toggleEvalCandidate(f: FindingView) {
+  if (!f.comment_id) return;
+  const marked = !f.eval_candidate;
+  return run(
+    f,
+    async () => {
+      await wips.evalCandidate(props.session, f.finding_id, marked);
+      notify(
+        `${f.path}:${lines(f.start_line, f.end_line)} ${marked ? "marked" : "unmarked"} as an eval candidate.`,
+      );
+    },
+    false,
+  );
+}
+
+// ------------------------------------------------------------------ model and effort
+
+/** The next turn's model and effort; the header's control changes it without a WIPS restart. */
+const modelForm = reactive({ open: false, busy: false, error: "", choice: defaultChoice() });
+const closed = computed(() => Boolean(review.value?.closed_reason));
+function openModelForm() {
+  const current = review.value?.model;
+  modelForm.choice = current
+    ? { provider: current.provider, model: current.model, effort: current.effort ?? null }
+    : defaultChoice();
+  modelForm.error = "";
+  modelForm.open = true;
+}
+async function saveModel() {
+  if (modelForm.busy) return;
+  modelForm.busy = true;
+  modelForm.error = "";
+  try {
+    const saved: ModelChoice = await wips.setModel(props.session, { ...modelForm.choice });
+    notify(`The next turn runs on ${choiceLabel(saved)}.`);
+    modelForm.open = false;
+    await load();
+  } catch (e) {
+    modelForm.error = (e as Error).message;
+  } finally {
+    modelForm.busy = false;
+  }
+}
+
+// ------------------------------------------------------------------ clarifying questions
+
+const questionBusy = reactive<Record<string, boolean>>({});
+/** Append the question to the GitHub review body and record that I took it. */
+async function useQuestion(q: QuestionView) {
+  if (questionBusy[q.question_id]) return;
+  finish.body = finish.body.trim() ? `${finish.body.trim()}\n\n${q.text}` : q.text;
+  if (finish.verdict === "comment")
+    notify(
+      "A comment verdict keeps the review body local: pick Approve or Request changes to send it.",
+    );
+  if (q.used) return;
+  questionBusy[q.question_id] = true;
+  try {
+    await wips.useQuestion(props.session, q.question_id);
+    q.used = true;
+  } catch (e) {
+    notify(`Question not recorded: ${(e as Error).message}`);
+  } finally {
+    questionBusy[q.question_id] = false;
+  }
 }
 
 // ------------------------------------------------------------------ missed finding
@@ -410,7 +487,34 @@ const reasonLabel: Record<RejectReason, string> = {
           <span v-if="followup" class="wips-badge"
             >follow-up · turn {{ review.last_review_turn }}</span
           >
+          <span v-if="review.closed_reason" class="wips-badge warn"
+            >{{ review.closed_reason
+            }}<template v-if="review.closed_at">
+              · {{ new Date(review.closed_at).toLocaleDateString() }}</template
+            ></span
+          >
         </p>
+        <p v-if="review.model" class="wips-model">
+          <Cpu :size="15" /><span title="The model and effort the next turn runs with">{{
+            choiceLabel(review.model)
+          }}</span>
+          <button
+            v-if="!closed && !modelForm.open"
+            class="secondary"
+            title="Change the model and effort for the next turn"
+            @click="openModelForm"
+          >
+            Change
+          </button>
+        </p>
+        <form v-if="modelForm.open" class="wips-filters" @submit.prevent="saveModel">
+          <ModelEffortFields v-model="modelForm.choice" />
+          <button class="primary small" type="submit" :disabled="modelForm.busy">
+            {{ modelForm.busy ? "Saving…" : "Use for the next turn" }}
+          </button>
+          <button class="secondary" type="button" @click="modelForm.open = false">Cancel</button>
+          <p v-if="modelForm.error" class="wips-error">{{ modelForm.error }}</p>
+        </form>
         <p v-if="review.transcript" class="wips-open">
           <RouterLink v-if="transcript" :to="transcript" title="The review agent's conversation"
             ><Bot :size="15" />Open in durable-pi</RouterLink
@@ -473,14 +577,25 @@ const reasonLabel: Record<RejectReason, string> = {
             <span class="muted"
               >{{ humanize(turn.reason) }} · {{ turn.report_status ?? "running" }}</span
             >
-            <RouterLink v-if="transcript" :to="transcript"
-              ><ScrollText :size="15" />transcript</RouterLink
+            <span v-if="turn.model" class="muted" :title="`${turn.provider}/${turn.model}`"
+              >{{ turn.model.split("/").at(-1)
+              }}<template v-if="turn.effort"> · {{ turn.effort }}</template></span
+            >
+            <span v-if="turn.usage" class="muted">{{ usageLabel(turn.usage) }}</span>
+            <RouterLink
+              v-if="review.transcript"
+              :to="turnTranscriptRoute(review.session, turn.turn)"
+              title="This turn's prompt and tool calls, full screen"
+              ><ScrollText :size="15" />turn transcript</RouterLink
+            >
+            <RouterLink v-if="transcript" :to="transcript" title="The hub conversation view"
+              ><Bot :size="15" />conversation</RouterLink
             >
             <span
               v-else-if="review.transcript"
               class="muted"
               :title="review.transcript.dpi_session_id"
-              >transcript gone</span
+              >conversation gone</span
             >
           </li>
         </ul>
@@ -507,13 +622,23 @@ const reasonLabel: Record<RejectReason, string> = {
           :key="f.finding_id"
           :class="[
             'wips-card',
-            `sev-${f.severity}`,
+            `sev-${f.effective_severity}`,
             { current: f.finding_id === current, done: f.status !== 'new' },
           ]"
           @click="current = f.finding_id"
         >
           <header class="wips-card-head">
-            <span :class="['wips-sev', `sev-${f.severity}`]">{{ f.severity }}</span>
+            <span
+              :class="['wips-sev', `sev-${f.severity}`]"
+              title="The classifier's severity; the cards sort by it"
+              >{{ f.severity }}</span
+            >
+            <span
+              v-if="f.my_severity && f.my_severity !== f.severity"
+              :class="['wips-sev', `sev-${f.my_severity}`]"
+              title="My severity: it drives the verdict and the [nit] prefix"
+              >→ {{ f.my_severity }}</span
+            >
             <span class="wips-badge">{{ f.lens }}</span>
             <a
               :href="codeUrl(review.repo, review.head_sha, f.path, f.start_line, f.end_line)"
@@ -530,6 +655,7 @@ const reasonLabel: Record<RejectReason, string> = {
               rel="noopener"
               >thread <ExternalLink :size="13"
             /></a>
+            <span v-if="f.eval_candidate" class="wips-badge ok">eval candidate</span>
           </header>
           <textarea
             v-if="editing[f.finding_id]"
@@ -583,7 +709,7 @@ const reasonLabel: Record<RejectReason, string> = {
               <button
                 v-for="(severity, i) in SEVERITIES"
                 :key="severity"
-                :class="['wips-toggle', { on: f.severity === severity }]"
+                :class="['wips-toggle', { on: f.effective_severity === severity }]"
                 :disabled="busy[f.finding_id]"
                 :title="`s ${i + 1}`"
                 @click.stop="setSeverity(f, severity)"
@@ -591,6 +717,21 @@ const reasonLabel: Record<RejectReason, string> = {
                 {{ severity }}
               </button>
             </span>
+            <button
+              v-if="f.comment_id"
+              :class="['wips-toggle', { on: f.eval_candidate }]"
+              :disabled="busy[f.finding_id]"
+              :title="
+                f.eval_candidate
+                  ? 'Remove the hidden EVAL_CANDIDATE marker from the GitHub comment'
+                  : 'Add a hidden EVAL_CANDIDATE marker to the GitHub comment; the weekly ledger run makes it an eval case'
+              "
+              @click.stop="toggleEvalCandidate(f)"
+            >
+              <FlaskConical :size="14" />{{
+                f.eval_candidate ? "eval candidate ✓" : "eval candidate"
+              }}
+            </button>
           </footer>
           <p v-if="cardErrors[f.finding_id]" class="wips-error">{{ cardErrors[f.finding_id] }}</p>
         </article>
@@ -679,6 +820,25 @@ const reasonLabel: Record<RejectReason, string> = {
         </details>
       </section>
 
+      <section v-if="review.questions?.length" class="wips-section">
+        <h2>Questions for the author</h2>
+        <ul class="wips-threads">
+          <li v-for="q in review.questions" :key="q.question_id">
+            <MessageCircleQuestion :size="16" />
+            <span class="wips-question">{{ q.text }}</span>
+            <button
+              class="secondary"
+              :disabled="questionBusy[q.question_id]"
+              title="Append the question to the GitHub review body below"
+              @click="useQuestion(q)"
+            >
+              <Plus :size="14" />{{ q.used ? "add again" : "add to the review body" }}
+            </button>
+            <span v-if="q.used" class="wips-badge ok">used</span>
+          </li>
+        </ul>
+      </section>
+
       <section id="finish" class="wips-section wips-finish">
         <h2>Finish</h2>
         <fieldset class="wips-radios">
@@ -707,8 +867,14 @@ const reasonLabel: Record<RejectReason, string> = {
             turn</label
           >
           <label
-            ><input v-model="finish.mode" type="radio" name="mode" value="immediate" /> now (start a
-            turn)</label
+            ><input
+              v-model="finish.mode"
+              type="radio"
+              name="mode"
+              value="immediate"
+              :disabled="closed"
+            />
+            now (start a turn)</label
           >
         </fieldset>
         <p v-if="openCards.length" class="muted">

@@ -17,13 +17,16 @@
 // The turn number is part of the signal key, so a wake for a turn that is already reserved is a
 // duplicate and a wake that arrives early waits for the next `await_wake` instead of being lost.
 import {
+  configure,
   defineExtension,
   defineTask,
   SubmissionSettled,
+  UsageDoc,
   type ConversationId,
   type Extension,
   type Tx,
 } from "@earendil-works/pi-durable";
+import type { Models } from "@earendil-works/pi-ai/models";
 import { join } from "node:path";
 import { messageText } from "../../../dpi-sdk/src/transcript.js";
 import {
@@ -33,6 +36,7 @@ import {
   type SetupResult,
   type RepoPlan,
   type RepoResult,
+  type TurnPlan,
   type TurnReport,
 } from "./contract.js";
 import {
@@ -47,6 +51,7 @@ import {
   setupNeeded,
 } from "./repo-checks.js";
 import { Wake } from "./signals.js";
+import { snapshotUsage, usageDelta, type TurnUsage, type UsageSnapshot } from "./usage.js";
 import { type ToolPolicy, writeToolPolicy } from "./turn-hooks.js";
 import {
   isGitRepo,
@@ -71,8 +76,23 @@ export type WorkflowInput = {
   startTurn?: number;
 };
 
+/** The model a plan asks for, in the contract's wire shape. */
+type TurnModel = NonNullable<TurnPlan["model"]>;
+/** The thinking level a plan asks for. */
+type TurnThinking = NonNullable<TurnPlan["thinking_level"]>;
+
+/** The model and thinking level the agent step ran with, and what it spent. */
+type AgentRun = {
+  model?: TurnModel;
+  thinkingLevel?: TurnThinking;
+  usage?: TurnUsage;
+};
+
+/** The thinking levels the WIPS contract knows; a level outside it is not reported. */
+const WIPS_THINKING: readonly TurnThinking[] = ["off", "minimal", "low", "medium", "high", "xhigh"];
+
 /** What `collect` decided, stored so `report` only posts it. */
-type Collected = {
+type Collected = AgentRun & {
   status: "answered" | "unanswered" | "uncommitted";
   answer?: string;
   answerEntry?: number;
@@ -107,9 +127,19 @@ type Checkpoint =
       files: { path: string; content: string }[];
       /** Absent in checkpoints from before the policy: `any`. */
       toolPolicy?: ToolPolicy;
+      /** The model and thinking level to switch to; absent keeps the conversation's own. */
+      model?: TurnModel;
+      thinkingLevel?: TurnThinking;
     } & RepoContext)
-  | ({ phase: "agent"; turn: number; prompt: string; inbound?: string } & RepoContext)
-  | ({ phase: "collect"; turn: number; inbound?: string } & RepoContext)
+  | ({
+      phase: "agent";
+      turn: number;
+      prompt: string;
+      inbound?: string;
+      /** The usage ledger before the submit; absent in checkpoints from before the usage report. */
+      usageBefore?: UsageSnapshot;
+    } & RepoContext)
+  | ({ phase: "collect"; turn: number; inbound?: string; usageBefore?: UsageSnapshot } & RepoContext)
   | ({ phase: "checks"; turn: number; inbound?: string; collected: Collected; progress?: RepoProgress } & RepoContext)
   | { phase: "report"; turn: number; inbound?: string; collected: Collected };
 
@@ -129,6 +159,17 @@ const STEP = "wips.step";
 /** Append one step line to the workflow's conversation, so the steps show while the turn runs. */
 async function step(tx: Tx, conversationId: ConversationId, text: string): Promise<void> {
   await tx.appendEntry(conversationId, { kind: STEP, data: { text } });
+}
+
+/** Whether the device prices a model: false when pi-ai has no price for it, undefined when it is unknown. */
+const priceLookup = (models: Models) => (provider: string, modelId: string) => {
+  const model = models.getModel(provider, modelId);
+  return model ? model.cost.input > 0 || model.cost.output > 0 : undefined;
+};
+
+/** The conversation's usage ledger, as plain counters. */
+async function readUsage(tx: Tx, conversationId: ConversationId): Promise<UsageSnapshot> {
+  return snapshotUsage(JSON.parse(JSON.stringify(await tx.doc(UsageDoc, conversationId))));
 }
 
 /** A short commit sha, or the empty string. */
@@ -231,6 +272,8 @@ export const AgentWorkflow = defineTask<
               files: plan.files,
               repo: plan.repo ?? undefined,
               toolPolicy: plan.tool_policy ?? "any",
+              model: plan.model ?? undefined,
+              thinkingLevel: plan.thinking_level ?? undefined,
             },
           };
         },
@@ -240,7 +283,7 @@ export const AgentWorkflow = defineTask<
 
     // Write the plan's files into the workspace and commit them as the turn's inbound base.
     materialize: async (task, runtime, ctx) => {
-      const { turn, prompt, files, repo, toolPolicy } = task.state.checkpoint;
+      const { turn, prompt, files, repo, toolPolicy, model, thinkingLevel } = task.state.checkpoint;
       let inbound: string | undefined;
       let cloneInbound: string | undefined;
       if (task.input.workspaceDir) {
@@ -254,17 +297,45 @@ export const AgentWorkflow = defineTask<
         if (cloneInbound && !(await setupBase(task.input.workspaceDir)))
           await recordSetup(task.input.workspaceDir, cloneInbound);
       }
+      // The plan's model and thinking level apply from this turn on: the conversation keeps them for
+      // later turns until a plan asks for others. A model the device does not serve is not applied.
+      const current = await runtime.agent(ctx);
+      const wanted = model ? runtime.models.getModel(model.provider, model.model_id) : undefined;
+      const change = {
+        ...(wanted &&
+        (current.model?.provider !== wanted.provider || current.model?.modelId !== wanted.id)
+          ? { model: { provider: wanted.provider, modelId: wanted.id } }
+          : {}),
+        ...(thinkingLevel && thinkingLevel !== current.thinkingLevel ? { thinkingLevel } : {}),
+      };
       await runtime.commit(
         async (tx) => {
+          // Rerunning the phase applies the same change again, which changes nothing.
+          if (change.model || change.thinkingLevel) await configure(tx, runtime.conversationId, change);
+          // The ledger before the submit: the turn's usage is what it grows by until the settlement.
+          const usageBefore = await readUsage(tx, runtime.conversationId);
           const wrote = `Turn ${turn}: wrote ${files.length} file(s) under turns/${turn}/in/`;
           await step(
             tx,
             runtime.conversationId,
             inbound ? `${wrote} and committed ${shortSha(inbound)}.` : `${wrote}.`,
           );
+          if (model && !wanted)
+            await step(
+              tx,
+              runtime.conversationId,
+              `Turn ${turn}: model ${model.provider}/${model.model_id} is not served here; keeping ${current.model?.provider}/${current.model?.modelId}.`,
+            );
+          if (change.model || change.thinkingLevel) {
+            const parts = [
+              change.model ? `model ${change.model.provider}/${change.model.modelId}` : "",
+              change.thinkingLevel ? `thinking ${change.thinkingLevel}` : "",
+            ].filter(Boolean);
+            await step(tx, runtime.conversationId, `Turn ${turn}: switched to ${parts.join(", ")}.`);
+          }
           return {
             status: "running",
-            checkpoint: { phase: "agent", turn, prompt, inbound, repo, cloneInbound },
+            checkpoint: { phase: "agent", turn, prompt, inbound, repo, cloneInbound, usageBefore },
           };
         },
         ctx,
@@ -273,7 +344,7 @@ export const AgentWorkflow = defineTask<
 
     // Run the turn's prompt in the workflow's own conversation, then park until it is answered.
     agent: async (task, runtime, ctx) => {
-      const { turn, prompt, repo, cloneInbound } = task.state.checkpoint;
+      const { turn, prompt, repo, cloneInbound, usageBefore } = task.state.checkpoint;
       const handle = await runtime.conversation(runtime.conversationId, ctx);
       if (!handle)
         throw Error(
@@ -295,7 +366,14 @@ export const AgentWorkflow = defineTask<
           return {
             status: "sleeping",
             signals: [SubmissionSettled.key(settledKey(turn))],
-            checkpoint: { phase: "collect", turn, inbound: task.state.checkpoint.inbound, repo, cloneInbound },
+            checkpoint: {
+              phase: "collect",
+              turn,
+              inbound: task.state.checkpoint.inbound,
+              repo,
+              cloneInbound,
+              usageBefore,
+            },
           };
         },
         ctx,
@@ -304,8 +382,10 @@ export const AgentWorkflow = defineTask<
 
     // After the settlement: decide the turn's status, re-run the workspace hooks, read the events.
     collect: async (task, runtime, ctx) => {
-      const { turn, inbound, repo, cloneInbound } = task.state.checkpoint;
+      const { turn, inbound, repo, cloneInbound, usageBefore } = task.state.checkpoint;
       const workspaceDir = task.input.workspaceDir;
+      // The agent the step ran with: the materialize phase applied the plan's model before the submit.
+      const agent = await runtime.agent(ctx);
       const settled = await runtime.readSignal(
         SubmissionSettled,
         settledKey(turn),
@@ -361,7 +441,14 @@ export const AgentWorkflow = defineTask<
           if (head) parts.push(`Head is ${shortSha(head)}.`);
           if (hooks && !hooks.ok) parts.push("The workspace hooks failed.");
           await step(tx, runtime.conversationId, parts.join(" "));
+          // Old checkpoints have no baseline: their usage is unknown rather than the whole ledger.
+          const usage = usageBefore
+            ? usageDelta(usageBefore, await readUsage(tx, runtime.conversationId), priceLookup(runtime.models))
+            : undefined;
           const collected: Collected = {
+            model: agent.model ? { provider: agent.model.provider, model_id: agent.model.modelId } : undefined,
+            thinkingLevel: WIPS_THINKING.find((level) => level === agent.thinkingLevel),
+            usage,
             status,
             answer: answered ? answer : undefined,
             answerEntry: answered ? record!.answer : undefined,
@@ -503,6 +590,9 @@ export const AgentWorkflow = defineTask<
           commit: collected.commit,
           inbound,
           repo: collected.repo,
+          model: collected.model,
+          thinking_level: collected.thinkingLevel,
+          usage: collected.usage,
         },
       );
       await runtime.commit(

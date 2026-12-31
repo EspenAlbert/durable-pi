@@ -1,10 +1,15 @@
 <script setup lang="ts">
 // The queue: others' PRs with findings that need me, the open review requests WIPS polled, and
-// every review session, each with a delete. The tab title carries the open count; the lists refetch
-// every minute. That reads WIPS only: GitHub is polled on open and by "Check GitHub".
+// every review session, each with Reset and Done; a request without a review can be ignored. Start
+// and Reset use the model and effort picked above the requests. The tab title carries the open
+// count; the lists refetch every minute. That reads WIPS only: GitHub is polled on open and by
+// "Check GitHub".
 import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from "vue";
-import { ExternalLink, Play, RefreshCw, ScanSearch, Trash2 } from "lucide-vue-next";
+import { ExternalLink, EyeOff, Play, RefreshCw, ScanSearch } from "lucide-vue-next";
+import IgnoredList from "../components/IgnoredList.vue";
+import ModelEffortFields from "../components/ModelEffortFields.vue";
 import NeedsMe from "../components/NeedsMe.vue";
+import ReviewRowActions from "../components/ReviewRowActions.vue";
 import WipsShell from "../components/WipsShell.vue";
 import { notify } from "../client/store";
 import { wips, type ReviewRequest, type ReviewSummary } from "../wips/api";
@@ -70,6 +75,7 @@ onMounted(() => {
   // the last poll shows at once; the check may take a while
   void refreshRequests().then(() => checkGitHub(false));
   void refreshReviews();
+  void refreshIgnored();
   timer = setInterval(() => {
     void refreshRequests();
     void refreshReviews();
@@ -100,10 +106,8 @@ async function assess(request: ReviewRequest) {
 
 const start = (request: ReviewRequest) => startPr(request.pr);
 
-const { busy, deleting, startPr, remove } = useReviewActions(
-  () => Promise.all([refreshRequests(), refreshQueue(), refreshReviews()]),
-  (pr) => (manual.value = pr), // one click on "Start review" reviews it again
-);
+const { busy, choice, ignored, startPr, reset, done, ignore, unignore, refreshIgnored } =
+  useReviewActions(() => Promise.all([refreshRequests(), refreshQueue(), refreshReviews()]));
 
 // Any PR, requested or not: the start route applies no org or fork check.
 const manual = ref("");
@@ -124,10 +128,11 @@ async function refreshAll() {
   <WipsShell title="Peer review">
     <NeedsMe
       :items="peerQueue"
-      :deleting="deleting"
+      :busy="busy"
       :refreshing="refreshing"
       @refresh="refreshAll"
-      @remove="remove"
+      @reset="reset"
+      @done="done"
     />
 
     <section class="wips-section">
@@ -153,6 +158,10 @@ async function refreshAll() {
           <Play :size="16" />Start review
         </button>
       </form>
+      <div class="wips-filters">
+        <span class="muted">Start and Reset use</span>
+        <ModelEffortFields v-model="choice" />
+      </div>
       <p v-if="requestsError" class="wips-error">{{ requestsError }}</p>
       <p v-if="pollError" class="wips-error">GitHub check failed: {{ pollError }}</p>
       <p v-if="!requestsError && !requests.length" class="muted">
@@ -185,14 +194,12 @@ async function refreshAll() {
             <RouterLink class="secondary" :to="reviewRoute(request.session)"
               >Open review</RouterLink
             >
-            <button
-              class="secondary danger"
-              :disabled="deleting[request.session]"
-              title="Archive the durable-pi session and remove the review and its workspace"
-              @click="remove(request)"
-            >
-              <Trash2 :size="15" />{{ deleting[request.session] ? "Deleting…" : "Delete" }}
-            </button>
+            <ReviewRowActions
+              :review="request"
+              :busy="busy"
+              @reset="reset(request)"
+              @done="done(request)"
+            />
           </template>
           <template v-else>
             <button class="secondary" :disabled="!!busy[request.pr]" @click="assess(request)">
@@ -201,15 +208,24 @@ async function refreshAll() {
             <button class="primary small" :disabled="!!busy[request.pr]" @click="start(request)">
               <Play :size="16" />{{ busy[request.pr] === "start" ? "Starting…" : "Start review" }}
             </button>
+            <button
+              class="secondary"
+              :disabled="!!busy[request.pr]"
+              title="Hide this request until you un-ignore it; the next poll does not bring it back"
+              @click="ignore(request.pr)"
+            >
+              <EyeOff :size="15" />{{ busy[request.pr] === "ignore" ? "Ignoring…" : "Ignore" }}
+            </button>
           </template>
         </li>
       </ul>
+      <IgnoredList :items="ignored" :busy="busy" @unignore="unignore" />
     </section>
 
     <section class="wips-section">
       <header class="wips-section-head">
         <h1>All reviews</h1>
-        <span class="muted">delete one to review its PR again from turn 1</span>
+        <span class="muted">reset one to review its PR again from turn 1</span>
       </header>
       <p v-if="reviewsError" class="wips-error">{{ reviewsError }}</p>
       <p v-else-if="!reviews.length" class="muted">No review sessions.</p>
@@ -225,14 +241,12 @@ async function refreshAll() {
           <code v-if="review.dpi_session_id" class="muted" :title="review.dpi_session_id">{{
             review.dpi_session_id.slice(0, 8)
           }}</code>
-          <button
-            class="secondary danger"
-            :disabled="deleting[review.session]"
-            title="Archive the durable-pi session and remove the review"
-            @click="remove(review)"
-          >
-            <Trash2 :size="15" />{{ deleting[review.session] ? "Deleting…" : "Delete" }}
-          </button>
+          <ReviewRowActions
+            :review="review"
+            :busy="busy"
+            @reset="reset(review)"
+            @done="done(review)"
+          />
         </li>
       </ul>
     </section>

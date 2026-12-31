@@ -18,7 +18,11 @@ import {
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai/providers/faux";
 
-export const fauxModels = [{ id: "echo", name: "Faux Echo" }] as const;
+// A second model answers like the first; it exists so a model switch is observable offline.
+export const fauxModels = [
+  { id: "echo", name: "Faux Echo" },
+  { id: "mirror", name: "Faux Mirror" },
+] as const;
 
 type AnyMessage = { role: string; content?: unknown; toolCallId?: string };
 const textOf = (m?: AnyMessage) =>

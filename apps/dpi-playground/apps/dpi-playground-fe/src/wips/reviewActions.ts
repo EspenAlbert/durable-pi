@@ -1,58 +1,101 @@
-// Start and delete a PR's review, shared by the queue page and the My PRs page.
-import { ref } from "vue";
+// Start, reset, finish, and ignore a PR's review, shared by the queue page and the My PRs page. A
+// start and a reset run with the page's model and effort choice (blank: the WIPS defaults).
+import { reactive, ref } from "vue";
 import { notify } from "../client/store";
-import { wips } from "./api";
+import { wips, type IgnoredPr } from "./api";
 import { reviewRoute } from "./links";
+import { choiceLabel, defaultChoice } from "./modelChoice";
 
-/** `refresh` reloads the page's lists after an action; `deleted` gets the PR of a removed review. */
-export function useReviewActions(refresh: () => Promise<unknown>, deleted?: (pr: string) => void) {
-  const busy = ref<Record<string, "assess" | "start" | undefined>>({});
-  const deleting = ref<Record<string, boolean>>({});
+type Busy = "assess" | "start" | "reset" | "done" | "ignore" | undefined;
 
-  async function startPr(pr: string) {
-    busy.value[pr] = "start";
+/** `refresh` reloads the page's lists after an action. */
+export function useReviewActions(refresh: () => Promise<unknown>) {
+  /** Keyed by PR for a start or an ignore, by session for a reset or a done. */
+  const busy = ref<Record<string, Busy>>({});
+  const choice = reactive(defaultChoice());
+  const ignored = ref<IgnoredPr[]>([]);
+
+  async function attempt(key: string, kind: Busy, label: string, action: () => Promise<unknown>) {
+    busy.value[key] = kind;
     try {
-      const result = await wips.start(pr);
-      const text =
-        result.status === "started"
-          ? `${pr}: review started (turn ${result.turn ?? "?"}).`
-          : `${pr}: ${result.status}.`;
-      notify(text, { href: reviewRoute(result.session), label: "Open review" });
-      await refresh();
+      await action();
+      await Promise.all([refresh(), refreshIgnored()]);
       return true;
     } catch (e) {
-      notify(`${pr}: ${(e as Error).message}`);
+      notify(`${label}: ${(e as Error).message}`);
       return false;
     } finally {
-      busy.value[pr] = undefined;
+      busy.value[key] = undefined;
     }
   }
 
-  /** Every row with a review deletes it: the queue rows, the requests and my PRs with a session, all reviews. */
-  async function remove(review: { session: string; pr: string }) {
+  const startPr = (pr: string) =>
+    attempt(pr, "start", pr, async () => {
+      const result = await wips.start(pr, { ...choice });
+      const text =
+        result.status === "started"
+          ? `${pr}: review started (turn ${result.turn ?? "?"}, ${choiceLabel(choice)}).`
+          : `${pr}: ${result.status}.`;
+      notify(text, { href: reviewRoute(result.session), label: "Open review" });
+    });
+
+  /** Delete the review and start it again from turn 1, with the page's model and effort. */
+  async function reset(review: { session: string; pr: string }) {
     const ok = window.confirm(
-      `Delete the review of ${review.pr}?\n\n` +
+      `Reset the review of ${review.pr} (${choiceLabel(choice)})?\n\n` +
         "This archives its durable-pi session (stopping a running turn) and removes its findings, " +
-        "turns and its workspace, PR clone included. Your labels are kept aside and eval cases stay. " +
-        "Start the PR again to review it from turn 1 (the clone and installs run again).",
+        "turns and its workspace, PR clone included; your labels are kept aside. Then a new review " +
+        "starts at turn 1 (the clone and installs run again).",
     );
-    if (!ok) return;
-    deleting.value[review.session] = true;
+    if (!ok) return false;
+    return attempt(review.session, "reset", review.pr, async () => {
+      const result = await wips.reset(review.session, { ...choice });
+      notify(
+        `${review.pr}: reset; review ${result.started.status} (turn ${result.started.turn ?? "?"}).`,
+        {
+          href: reviewRoute(result.started.session),
+          label: "Open review",
+        },
+      );
+    });
+  }
+
+  /** No more turns: archive the dpi session and the workspace, keep the findings and labels. */
+  async function done(review: { session: string; pr: string }) {
+    const ok = window.confirm(
+      `Mark the review of ${review.pr} done?\n\n` +
+        "This archives its durable-pi session and removes its workspace. The findings and your " +
+        "labels stay for the weekly report. WIPS also does this when the PR merges or closes.",
+    );
+    if (!ok) return false;
+    return attempt(review.session, "done", review.pr, async () => {
+      const result = await wips.done(review.session);
+      notify(
+        `${review.pr}: ${result.reason || "done"}; workspace ${result.workspace ? "removed" : "was gone"}.`,
+      );
+    });
+  }
+
+  /** Hide a PR from the lists until it is un-ignored; a review it has is finished like Done. */
+  const ignore = (pr: string) =>
+    attempt(pr, "ignore", pr, async () => {
+      await wips.ignore(pr);
+      notify(`${pr}: ignored. Un-ignore it under "Ignored PRs".`);
+    });
+
+  const unignore = (item: IgnoredPr) =>
+    attempt(item._id, "ignore", item._id, async () => {
+      await wips.unignore(item.repo, item.pr_number);
+      notify(`${item.repo}#${item.pr_number}: no longer ignored.`);
+    });
+
+  async function refreshIgnored() {
     try {
-      const result = await wips.deleteReview(review.session);
-      const archived = result.dpi_sessions.length
-        ? `archived ${result.dpi_sessions.length} durable-pi session(s)`
-        : "no durable-pi session to archive";
-      const workspace = result.workspace ? "workspace removed" : "no workspace";
-      notify(`${review.pr} deleted: ${archived}, ${workspace}, ${result.turns} turns removed.`);
-      deleted?.(review.pr);
-      await refresh();
-    } catch (e) {
-      notify(`${review.pr}: ${(e as Error).message}`);
-    } finally {
-      deleting.value[review.session] = false;
+      ignored.value = (await wips.ignored()).ignored;
+    } catch {
+      // the list stays as it was; the actions report their own errors
     }
   }
 
-  return { busy, deleting, startPr, remove };
+  return { busy, choice, ignored, startPr, reset, done, ignore, unignore, refreshIgnored };
 }

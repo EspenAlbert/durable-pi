@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The eval-case labeling page (replaces the ledger's cases.html): the cases from `GET /eval/cases`,
-// filtered by repo, lens and unlabeled through the route's query, and every click saves the label
+// filtered by repo, lens, unlabeled and eval candidates through the route's query, and every click saves the label
 // through `PUT /eval/cases/{case_id}/label`. Keys as in cases.html: j/k, y/n, 1/2/3, a.
 import { computed, nextTick, reactive, ref, watch, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -18,12 +18,18 @@ const filters = computed(() => ({
   repo: typeof route.query.repo === "string" ? route.query.repo : "",
   lens: typeof route.query.lens === "string" ? route.query.lens : "",
   unlabeled: route.query.unlabeled === "1",
+  candidates: route.query.candidates === "1",
 }));
-const form = reactive({ repo: "", lens: "", unlabeled: true });
+const form = reactive({ repo: "", lens: "", unlabeled: true, candidates: false });
 watch(filters, (f) => Object.assign(form, f), { immediate: true });
 function applyFilters() {
   void router.replace(
-    evalCasesRoute({ repo: form.repo.trim(), lens: form.lens.trim(), unlabeled: form.unlabeled }),
+    evalCasesRoute({
+      repo: form.repo.trim(),
+      lens: form.lens.trim(),
+      unlabeled: form.unlabeled,
+      candidates: form.candidates,
+    }),
   );
 }
 
@@ -45,6 +51,7 @@ watch(
         repo: f.repo || undefined,
         lens: f.lens || undefined,
         labeled: f.unlabeled ? false : undefined,
+        eval_candidate: f.candidates ? true : undefined,
       });
       // A case labeled here stays on the page until the filters change, as in cases.html.
       cases.value = list.cases;
@@ -166,6 +173,12 @@ function scrollHunkEnd(el: unknown) {
         ><input v-model="form.unlabeled" type="checkbox" @change="applyFilters" /> unlabeled
         only</label
       >
+      <label
+        class="wips-check"
+        title="Comments I marked with the review page's Eval candidate button"
+        ><input v-model="form.candidates" type="checkbox" @change="applyFilters" /> eval candidates
+        only</label
+      >
       <button class="secondary" type="submit">Filter</button>
       <span class="muted"
         >{{ cases.length }} shown of {{ total }} · {{ labeledCount }} labeled ·
@@ -188,6 +201,7 @@ function scrollHunkEnd(el: unknown) {
           c.pr
         }}</a>
         <span class="wips-badge">{{ c.case_set }}</span>
+        <span v-if="c.eval_candidate" class="wips-badge ok">eval candidate</span>
         <span class="wips-badge">{{ c.origin }}{{ c.reviewer ? ` · ${c.reviewer}` : "" }}</span>
         <span v-for="lens in c.lenses ?? []" :key="lens" class="wips-badge">{{ lens }}</span>
         <span :class="['wips-badge', state(c).source === 'label' ? 'ok' : '']">{{

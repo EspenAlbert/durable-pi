@@ -90,6 +90,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/eval/review-labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Review Labels */
+        get: operations["list_review_labels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/eval/runs": {
         parameters: {
             query?: never;
@@ -170,6 +187,57 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/peer-review/ignore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ignore Route */
+        post: operations["ignore_peer_review_pr"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/peer-review/ignored": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ignored Route */
+        get: operations["list_ignored_peer_review_prs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/peer-review/ignored/{owner}/{name}/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Unignore Route */
+        delete: operations["unignore_peer_review_pr"];
         options?: never;
         head?: never;
         patch?: never;
@@ -329,6 +397,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/peer-review/{session}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Done Route */
+        post: operations["done_peer_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/peer-review/{session}/findings": {
         parameters: {
             query?: never;
@@ -357,6 +442,74 @@ export interface paths {
         put?: never;
         /** Act */
         post: operations["act_on_peer_review_finding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/peer-review/{session}/findings/{finding_id}/eval-candidate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Eval Candidate */
+        post: operations["mark_peer_review_eval_candidate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/peer-review/{session}/model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Model Route */
+        put: operations["set_peer_review_model"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/peer-review/{session}/questions/{question_id}/use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Use Question */
+        post: operations["use_peer_review_question"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/peer-review/{session}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset Route */
+        post: operations["reset_peer_review"];
         delete?: never;
         options?: never;
         head?: never;
@@ -473,7 +626,7 @@ export interface components {
          * ActionKind
          * @enum {string}
          */
-        ActionKind: "post" | "edit_and_post" | "reject" | "set_severity" | "add_finding" | "verdict" | "submit";
+        ActionKind: "post" | "edit_and_post" | "reject" | "set_severity" | "add_finding" | "verdict" | "submit" | "eval_candidate" | "use_question";
         /**
          * AddFindingAck
          * @description The added finding; `post: true` also posts it, which fills `comment_id`.
@@ -722,6 +875,12 @@ export interface components {
              */
             diff_hunk: string;
             /**
+             * Eval Candidate
+             * @description the comment carried the review page's eval candidate marker
+             * @default false
+             */
+            eval_candidate: boolean;
+            /**
              * Expected Assessments
              * @description the hand-written assessments; omitted keeps the stored ones
              */
@@ -861,6 +1020,36 @@ export interface components {
             workspace: string;
         };
         /**
+         * DoneAck
+         * @description Done (or Ignore, or the merge/close sweep): the dpi session archived, the workspace removed.
+         *
+         *     Unlike Delete, the findings and labels stay: the weekly proposal reads them.
+         */
+        DoneAck: {
+            /**
+             * Dpi Sessions
+             * @description the archived dpi session ids
+             */
+            dpi_sessions: string[];
+            /**
+             * Reason
+             * @description done, merged, closed, or ignored
+             */
+            reason: string;
+            /** Session */
+            session: string;
+            /**
+             * Status
+             * @description done, or already when the review had left before
+             */
+            status: string;
+            /**
+             * Workspace
+             * @description the removed workspace folder; empty when there was none
+             */
+            workspace: string;
+        };
+        /**
          * ErrorBody
          * @description Every error a WIPS route returns (D23: always a JSON object).
          */
@@ -902,10 +1091,27 @@ export interface components {
              */
             clone_url: string;
             /**
+             * Effort
+             * @description the thinking level; None is the settings one
+             */
+            effort?: ("off" | "minimal" | "low" | "medium" | "high" | "xhigh") | null;
+            /**
              * Head Sha
              * @description the head the review covers
              */
             head_sha: string;
+            /**
+             * Model
+             * @description the model id; empty is the settings model
+             * @default
+             */
+            model: string;
+            /**
+             * Provider
+             * @description the dpi provider; empty is the settings provider
+             * @default
+             */
+            provider: string;
             /**
              * Repo
              * @description owner/name
@@ -916,6 +1122,37 @@ export interface components {
              * @description the PR title; the assessment package reads it
              */
             title: string;
+        };
+        /**
+         * EvalCandidateAck
+         * @description The eval-candidate result: the finding's marker state after the call.
+         */
+        EvalCandidateAck: {
+            /** Eval Candidate */
+            eval_candidate: boolean;
+            /** Finding Id */
+            finding_id: string;
+            /**
+             * Label Id
+             * @description the label this call wrote; empty when unchanged
+             */
+            label_id: string;
+            /**
+             * Status
+             * @description done, or unchanged when the comment already was in that state
+             */
+            status: string;
+        };
+        /**
+         * EvalCandidateBody
+         * @description Mark or unmark a posted finding's GitHub comment as an eval candidate.
+         */
+        EvalCandidateBody: {
+            /**
+             * Marked
+             * @description true appends the hidden EVAL_CANDIDATE marker, false removes it
+             */
+            marked: boolean;
         };
         /**
          * EvalCase
@@ -942,6 +1179,11 @@ export interface components {
              * @default
              */
             diff_hunk: string;
+            /**
+             * Eval Candidate
+             * @default false
+             */
+            eval_candidate: boolean;
             /** Expected Assessments */
             expected_assessments?: string[];
             followup?: components["schemas"]["FollowupOutcome"] | null;
@@ -1003,6 +1245,8 @@ export interface components {
             unmatched_findings?: {
                 [key: string]: number;
             };
+            usage?: components["schemas"]["TokenUsage"] | null;
+            usage_before?: components["schemas"]["TokenUsage"] | null;
             wall_time?: components["schemas"]["WallTime"] | null;
             wall_time_before?: components["schemas"]["WallTime"] | null;
         } & {
@@ -1059,6 +1303,11 @@ export interface components {
             /** Mode */
             mode: string;
             /**
+             * Questions
+             * @default []
+             */
+            questions: string[];
+            /**
              * Session
              * @default
              */
@@ -1073,12 +1322,16 @@ export interface components {
              * @default
              */
             summary: string;
+            usage?: components["schemas"]["TokenUsage"] | null;
             /**
              * @default {
              *       "assessments": {},
              *       "classifier_hash": "",
+             *       "effort": "",
              *       "lenses": {},
-             *       "prompt_hash": ""
+             *       "model": "",
+             *       "prompt_hash": "",
+             *       "provider": ""
              *     }
              */
             versions: components["schemas"]["ReviewVersions"];
@@ -1157,14 +1410,31 @@ export interface components {
              * @description why a dropped finding never reached the queue
              */
             drop_reason?: string | null;
+            /**
+             * Effective Severity
+             * @description my severity when set, else the classifier's
+             * @enum {string}
+             */
+            effective_severity: "high" | "medium" | "low";
             /** End Line */
             end_line: number;
+            /**
+             * Eval Candidate
+             * @description the posted comment carries the EVAL_CANDIDATE marker
+             * @default false
+             */
+            eval_candidate: boolean;
             /** Finding Id */
             finding_id: string;
             /** Lens */
             lens: string;
             /** Message */
             message: string;
+            /**
+             * My Severity
+             * @description my severity, set by set_severity; None before
+             */
+            my_severity?: ("high" | "medium" | "low") | null;
             /** Path */
             path: string;
             /**
@@ -1174,6 +1444,7 @@ export interface components {
             pre_existing: boolean;
             /**
              * Severity
+             * @description the classifier's severity; the page sorts by it, so cards never jump
              * @enum {string}
              */
             severity: "high" | "medium" | "low";
@@ -1221,6 +1492,53 @@ export interface components {
              */
             output: string;
         };
+        /** IgnoreAck */
+        IgnoreAck: {
+            /** @description set when an existing review was closed as ignored */
+            done?: components["schemas"]["DoneAck"] | null;
+            /** Pr */
+            pr: string;
+            /**
+             * Session
+             * @description the PR's session id
+             */
+            session: string;
+            /**
+             * Status
+             * @description ignored
+             */
+            status: string;
+        };
+        /** IgnoreBody */
+        IgnoreBody: {
+            /**
+             * Pr
+             * @description `owner/repo#N`
+             */
+            pr: string;
+        };
+        /** IgnoredList */
+        IgnoredList: {
+            /**
+             * Ignored
+             * @description the ignored PRs, by `owner/repo#N`
+             */
+            ignored: components["schemas"]["IgnoredPr"][];
+        };
+        /**
+         * IgnoredPr
+         * @description `peer_review.ignored`: a PR the hub's Ignore hid; a poll neither lists nor starts it.
+         */
+        IgnoredPr: {
+            /** Id */
+            _id: string;
+            /** Created At */
+            created_at?: string | null;
+            /** Pr Number */
+            pr_number: number;
+            /** Repo */
+            repo: string;
+        };
         /**
          * InputResult
          * @description One review input the run scored, with the assessments its eval route computed.
@@ -1238,6 +1556,7 @@ export interface components {
             input_id: string;
             /** Repo */
             repo: string;
+            usage?: components["schemas"]["TokenUsage"] | null;
             /** Wall Seconds */
             wall_seconds?: number | null;
             /**
@@ -1289,6 +1608,75 @@ export interface components {
              */
             severity?: ("high" | "medium" | "low") | null;
         };
+        /**
+         * LabeledFinding
+         * @description The finding a label acted on, as the reviewer wrote it; gone when its session was deleted.
+         */
+        LabeledFinding: {
+            /**
+             * End Line
+             * @default 0
+             */
+            end_line: number;
+            /**
+             * Lens
+             * @default
+             */
+            lens: string;
+            /**
+             * Message
+             * @description the reviewer's text, before any edit
+             * @default
+             */
+            message: string;
+            /**
+             * My Severity
+             * @description my severity, when I set one
+             */
+            my_severity?: ("high" | "medium" | "low") | null;
+            /**
+             * Path
+             * @default
+             */
+            path: string;
+            /**
+             * Severity
+             * @description the classifier's severity
+             */
+            severity?: ("high" | "medium" | "low") | null;
+            /**
+             * Start Line
+             * @default 0
+             */
+            start_line: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ModelChoice
+         * @description The model and effort a review runs with; empty fields fall back to the settings defaults.
+         */
+        ModelChoice: {
+            /**
+             * Effort
+             * @description the thinking level; None is the settings one
+             */
+            effort?: ("off" | "minimal" | "low" | "medium" | "high" | "xhigh") | null;
+            /**
+             * Model
+             * @description the model id; empty is the settings model
+             * @default
+             */
+            model: string;
+            /**
+             * Provider
+             * @description the dpi provider; empty is the settings provider
+             * @default
+             */
+            provider: string;
+        } & {
+            [key: string]: unknown;
+        };
         /** MyPrList */
         MyPrList: {
             /**
@@ -1309,6 +1697,12 @@ export interface components {
         MyPrView: {
             /** Author */
             author: string;
+            /**
+             * Closed Reason
+             * @description done, merged, closed, or ignored once the review left
+             * @default
+             */
+            closed_reason: string;
             /** Draft */
             draft: boolean;
             /**
@@ -1389,6 +1783,38 @@ export interface components {
             task: string;
             /** Timeout S */
             timeout_s: number;
+        };
+        /**
+         * QuestionAck
+         * @description The use of one clarifying question, stored as a label; a replay answers it again.
+         */
+        QuestionAck: {
+            /** Label Id */
+            label_id: string;
+            /** Question Id */
+            question_id: string;
+            /**
+             * Status
+             * @description done, or replayed when the question was already used
+             */
+            status: string;
+        };
+        /**
+         * QuestionView
+         * @description One clarifying question of the last review turn: something to ask the author, not a defect.
+         */
+        QuestionView: {
+            /** Question Id */
+            question_id: string;
+            /** Text */
+            text: string;
+            /** Turn */
+            turn: number;
+            /**
+             * Used
+             * @description the question already went into a verdict message
+             */
+            used: boolean;
         };
         /**
          * QueueItem
@@ -1618,6 +2044,112 @@ export interface components {
              */
             schema_built: boolean;
         };
+        /**
+         * ResetAck
+         * @description What Reset did: the delete, then the new start with the picked model and effort.
+         */
+        ResetAck: {
+            deleted: components["schemas"]["DeleteAck"];
+            started: components["schemas"]["StartAck"];
+            /**
+             * Status
+             * @description reset
+             */
+            status: string;
+        };
+        /**
+         * ResetBody
+         * @description The hub's Reset: delete the review, then start it again with this model and effort.
+         */
+        ResetBody: {
+            /**
+             * Effort
+             * @description the thinking level; None is the settings one
+             */
+            effort?: ("off" | "minimal" | "low" | "medium" | "high" | "xhigh") | null;
+            /**
+             * Model
+             * @description the model id; empty is the settings model
+             * @default
+             */
+            model: string;
+            /**
+             * Provider
+             * @description the dpi provider; empty is the settings provider
+             * @default
+             */
+            provider: string;
+        };
+        /**
+         * ReviewLabelList
+         * @description `GET /eval/review-labels?since=ISO`: every label created after `since`, oldest first.
+         */
+        ReviewLabelList: {
+            /**
+             * Labels
+             * @description the labels, deleted reviews' archived labels included
+             */
+            labels: components["schemas"]["ReviewLabelView"][];
+        };
+        /**
+         * ReviewLabelView
+         * @description One review-page action: a stored `peer_review.labels` document with its finding.
+         */
+        ReviewLabelView: {
+            /**
+             * Action
+             * @description post, edit_and_post, reject, set_severity, add_finding, verdict, ...
+             */
+            action: string;
+            /** Created At */
+            created_at?: string | null;
+            /**
+             * Final Message
+             * @description the text the action posted or recorded (the after text)
+             * @default
+             */
+            final_message: string;
+            finding?: components["schemas"]["LabeledFinding"] | null;
+            /**
+             * Finding Id
+             * @default
+             */
+            finding_id: string;
+            /** Id */
+            id: string;
+            /**
+             * Marked
+             * @description an eval_candidate label: marked (true) or unmarked
+             */
+            marked?: boolean | null;
+            /**
+             * Pr
+             * @description owner/repo#N
+             */
+            pr: string;
+            /**
+             * Question
+             * @description the clarifying question a use_question label took
+             * @default
+             */
+            question: string;
+            /** Reject Reason */
+            reject_reason?: string | null;
+            /**
+             * Session
+             * @description the session id; `{session}@deleted-{time}` for a deleted review
+             */
+            session: string;
+            /** Severity After */
+            severity_after?: ("high" | "medium" | "low") | null;
+            /** Severity Before */
+            severity_before?: ("high" | "medium" | "low") | null;
+            /** Verdict */
+            verdict?: string | null;
+            versions?: components["schemas"]["ReviewVersions"];
+        } & {
+            [key: string]: unknown;
+        };
         /** ReviewList */
         ReviewList: {
             /**
@@ -1664,6 +2196,12 @@ export interface components {
              */
             auto_start_ok: boolean;
             /**
+             * Closed Reason
+             * @description done, merged, closed, or ignored once the review left
+             * @default
+             */
+            closed_reason: string;
+            /**
              * Has Session
              * @description a peer-review session exists for the PR
              */
@@ -1694,6 +2232,14 @@ export interface components {
         ReviewSummary: {
             /** Author */
             author: string;
+            /** Closed At */
+            closed_at?: string | null;
+            /**
+             * Closed Reason
+             * @description done, merged, closed, or ignored once the review left
+             * @default
+             */
+            closed_reason: string;
             /**
              * Dpi Session Id
              * @description the dpi session WIPS recorded for the job; empty before the spawn
@@ -1743,15 +2289,30 @@ export interface components {
              * @default
              */
             classifier_hash: string;
+            /**
+             * Effort
+             * @default
+             */
+            effort: string;
             /** Lenses */
             lenses?: {
                 [key: string]: string;
             };
             /**
+             * Model
+             * @default
+             */
+            model: string;
+            /**
              * Prompt Hash
              * @default
              */
             prompt_hash: string;
+            /**
+             * Provider
+             * @default
+             */
+            provider: string;
         } & {
             [key: string]: unknown;
         };
@@ -1819,6 +2380,14 @@ export interface components {
             };
             /** Author */
             author: string;
+            /** Closed At */
+            closed_at?: string | null;
+            /**
+             * Closed Reason
+             * @description done, merged, closed, or ignored once the review left
+             * @default
+             */
+            closed_reason: string;
             /** @description the schema facts behind the last prompted turn's assessments (new types, added and removed or deprecated attributes, registration moves); None when no turn recorded them */
             code_facts: components["schemas"]["AssessmentFacts"] | null;
             /**
@@ -1840,6 +2409,8 @@ export interface components {
              * @description the head the last completed review covered
              */
             last_reviewed_sha: string;
+            /** @description the provider, model, and effort the next turn runs with (the session's pick, else the defaults) */
+            model?: components["schemas"]["ModelChoice"];
             /**
              * Pr
              * @description `owner/repo#N`
@@ -1849,6 +2420,11 @@ export interface components {
             pr_number: number;
             /** @description computed over the open and posted, non-rejected, non-dropped findings */
             proposed_verdict: components["schemas"]["Verdict"];
+            /**
+             * Questions
+             * @description the last review turn's clarifying questions, at most three
+             */
+            questions?: components["schemas"]["QuestionView"][];
             /** Repo */
             repo: string;
             /** Session */
@@ -1919,10 +2495,27 @@ export interface components {
         /** StartBody */
         StartBody: {
             /**
+             * Effort
+             * @description the thinking level; None is the settings one
+             */
+            effort?: ("off" | "minimal" | "low" | "medium" | "high" | "xhigh") | null;
+            /**
+             * Model
+             * @description the model id; empty is the settings model
+             * @default
+             */
+            model: string;
+            /**
              * Pr
              * @description `owner/repo#N`
              */
             pr: string;
+            /**
+             * Provider
+             * @description the dpi provider; empty is the settings provider
+             * @default
+             */
+            provider: string;
         };
         /**
          * SubmitAck
@@ -2045,6 +2638,44 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * TokenUsage
+         * @description Tokens and cost, summed over assistant messages. Tokens are always known; cost needs a price.
+         */
+        TokenUsage: {
+            /**
+             * Cache Read
+             * @default 0
+             */
+            cache_read: number;
+            /**
+             * Cache Write
+             * @default 0
+             */
+            cache_write: number;
+            /**
+             * Cost
+             * @description USD; None when the model has no price
+             */
+            cost?: number | null;
+            /**
+             * Input
+             * @default 0
+             */
+            input: number;
+            /**
+             * Output
+             * @default 0
+             */
+            output: number;
+            /**
+             * Total Tokens
+             * @default 0
+             */
+            total_tokens: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * TranscriptLink
          * @description Where the session's review turns ran: the dpi session and the job task, in agent `main`.
          *
@@ -2075,6 +2706,16 @@ export interface components {
              */
             workspace: string;
         };
+        /**
+         * TurnModel
+         * @description The model a turn runs on: a dpi provider and its model id.
+         */
+        TurnModel: {
+            /** Model Id */
+            model_id: string;
+            /** Provider */
+            provider: string;
+        };
         /** TurnPlan */
         TurnPlan: {
             /**
@@ -2087,12 +2728,15 @@ export interface components {
              * @default []
              */
             files: components["schemas"]["FileSpec"][];
+            model?: components["schemas"]["TurnModel"] | null;
             /**
              * Prompt
              * @default
              */
             prompt: string;
             repo?: components["schemas"]["RepoPlan"] | null;
+            /** Thinking Level */
+            thinking_level?: ("off" | "minimal" | "low" | "medium" | "high" | "xhigh") | null;
             /**
              * Tool Policy
              * @default any
@@ -2120,6 +2764,7 @@ export interface components {
             hooks?: components["schemas"]["HooksResult"] | null;
             /** Inbound */
             inbound?: string | null;
+            model?: components["schemas"]["TurnModel"] | null;
             repo?: components["schemas"]["RepoResult"] | null;
             /**
              * Status
@@ -2131,8 +2776,11 @@ export interface components {
              * @default
              */
             summary: string;
+            /** Thinking Level */
+            thinking_level?: ("off" | "minimal" | "low" | "medium" | "high" | "xhigh") | null;
             /** Turn */
             turn: number;
+            usage?: components["schemas"]["TokenUsage"] | null;
         };
         /**
          * TurnView
@@ -2141,6 +2789,24 @@ export interface components {
         TurnView: {
             /** Created At */
             created_at?: string | null;
+            /**
+             * Effort
+             * @description the thinking level the turn ran with; empty before its report
+             * @default
+             */
+            effort: string;
+            /**
+             * Model
+             * @description the model the turn ran on; empty before its report
+             * @default
+             */
+            model: string;
+            /**
+             * Provider
+             * @description the dpi provider the turn ran on; empty before its report
+             * @default
+             */
+            provider: string;
             /**
              * Reason
              * @description why the turn ran: review_requested, new_push, reviewer_note, ...
@@ -2153,6 +2819,18 @@ export interface components {
             report_status: string | null;
             /** Turn */
             turn: number;
+            /** @description the turn's tokens and cost; None before its report */
+            usage?: components["schemas"]["TokenUsage"] | null;
+        };
+        /** UnignoreAck */
+        UnignoreAck: {
+            /** Pr */
+            pr: string;
+            /**
+             * Status
+             * @description unignored, or not_ignored when the PR was not ignored
+             */
+            status: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -2250,8 +2928,11 @@ export type SchemaCaseSource = components['schemas']['CaseSource'];
 export type SchemaCaseUpsertBody = components['schemas']['CaseUpsertBody'];
 export type SchemaCheckResult = components['schemas']['CheckResult'];
 export type SchemaDeleteAck = components['schemas']['DeleteAck'];
+export type SchemaDoneAck = components['schemas']['DoneAck'];
 export type SchemaErrorBody = components['schemas']['ErrorBody'];
 export type SchemaEvalBody = components['schemas']['EvalBody'];
+export type SchemaEvalCandidateAck = components['schemas']['EvalCandidateAck'];
+export type SchemaEvalCandidateBody = components['schemas']['EvalCandidateBody'];
 export type SchemaEvalCase = components['schemas']['EvalCase'];
 export type SchemaEvalReport = components['schemas']['EvalReport'];
 export type SchemaEvalRun = components['schemas']['EvalRun'];
@@ -2263,14 +2944,22 @@ export type SchemaFindingView = components['schemas']['FindingView'];
 export type SchemaFollowupOutcome = components['schemas']['FollowupOutcome'];
 export type SchemaHttpValidationError = components['schemas']['HTTPValidationError'];
 export type SchemaHooksResult = components['schemas']['HooksResult'];
+export type SchemaIgnoreAck = components['schemas']['IgnoreAck'];
+export type SchemaIgnoreBody = components['schemas']['IgnoreBody'];
+export type SchemaIgnoredList = components['schemas']['IgnoredList'];
+export type SchemaIgnoredPr = components['schemas']['IgnoredPr'];
 export type SchemaInputResult = components['schemas']['InputResult'];
 export type SchemaLabelAck = components['schemas']['LabelAck'];
 export type SchemaLabelBody = components['schemas']['LabelBody'];
+export type SchemaLabeledFinding = components['schemas']['LabeledFinding'];
+export type SchemaModelChoice = components['schemas']['ModelChoice'];
 export type SchemaMyPrList = components['schemas']['MyPrList'];
 export type SchemaMyPrView = components['schemas']['MyPrView'];
 export type SchemaOutcome = components['schemas']['Outcome'];
 export type SchemaPlannedCheck = components['schemas']['PlannedCheck'];
 export type SchemaPlannedSetup = components['schemas']['PlannedSetup'];
+export type SchemaQuestionAck = components['schemas']['QuestionAck'];
+export type SchemaQuestionView = components['schemas']['QuestionView'];
 export type SchemaQueueItem = components['schemas']['QueueItem'];
 export type SchemaQueueResponse = components['schemas']['QueueResponse'];
 export type SchemaRecomputeAck = components['schemas']['RecomputeAck'];
@@ -2281,6 +2970,10 @@ export type SchemaRepoResult = components['schemas']['RepoResult'];
 export type SchemaReportAck = components['schemas']['ReportAck'];
 export type SchemaReportRow = components['schemas']['ReportRow'];
 export type SchemaRequestAssessment = components['schemas']['RequestAssessment'];
+export type SchemaResetAck = components['schemas']['ResetAck'];
+export type SchemaResetBody = components['schemas']['ResetBody'];
+export type SchemaReviewLabelList = components['schemas']['ReviewLabelList'];
+export type SchemaReviewLabelView = components['schemas']['ReviewLabelView'];
 export type SchemaReviewList = components['schemas']['ReviewList'];
 export type SchemaReviewRequestList = components['schemas']['ReviewRequestList'];
 export type SchemaReviewRequestView = components['schemas']['ReviewRequestView'];
@@ -2301,10 +2994,13 @@ export type SchemaSuggestBody = components['schemas']['SuggestBody'];
 export type SchemaSuggestion = components['schemas']['Suggestion'];
 export type SchemaSummaryView = components['schemas']['SummaryView'];
 export type SchemaThreadInfo = components['schemas']['ThreadInfo'];
+export type SchemaTokenUsage = components['schemas']['TokenUsage'];
 export type SchemaTranscriptLink = components['schemas']['TranscriptLink'];
+export type SchemaTurnModel = components['schemas']['TurnModel'];
 export type SchemaTurnPlan = components['schemas']['TurnPlan'];
 export type SchemaTurnReport = components['schemas']['TurnReport'];
 export type SchemaTurnView = components['schemas']['TurnView'];
+export type SchemaUnignoreAck = components['schemas']['UnignoreAck'];
 export type SchemaValidationError = components['schemas']['ValidationError'];
 export type SchemaVerdict = components['schemas']['Verdict'];
 export type SchemaVerdictAck = components['schemas']['VerdictAck'];
@@ -2322,6 +3018,7 @@ export interface operations {
                 labeled?: boolean | null;
                 kept?: boolean | null;
                 pr_level?: boolean | null;
+                eval_candidate?: boolean | null;
             };
             header?: never;
             path?: never;
@@ -2503,6 +3200,37 @@ export interface operations {
             };
         };
     };
+    list_review_labels: {
+        parameters: {
+            query: {
+                since: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewLabelList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     post_eval_run: {
         parameters: {
             query?: never;
@@ -2638,6 +3366,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvalRun"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ignore_peer_review_pr: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IgnoreBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IgnoreAck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ignored_peer_review_prs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IgnoredList"];
+                };
+            };
+        };
+    };
+    unignore_peer_review_pr: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+                name: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnignoreAck"];
                 };
             };
             /** @description Validation Error */
@@ -2912,6 +3726,37 @@ export interface operations {
             };
         };
     };
+    done_peer_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoneAck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     add_peer_review_finding: {
         parameters: {
             query?: never;
@@ -2970,6 +3815,144 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActionAck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_peer_review_eval_candidate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session: string;
+                finding_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalCandidateBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalCandidateAck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_peer_review_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelChoice"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    use_peer_review_question: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session: string;
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionAck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_peer_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResetAck"];
                 };
             };
             /** @description Validation Error */

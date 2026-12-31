@@ -481,6 +481,117 @@
 .wips-section > button {
   align-self: flex-start;
 }
+/* The model and effort fields of a start, reset, or model change, and the review header's line. */
+.wips-model-fields {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.wips-model {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 14px;
+}
+.wips-question {
+  flex: 1;
+}
+/* The turn transcript: full width, one tab per turn, the prompt folded by section. */
+.wips-main:has(.wips-transcript) {
+  width: 100%;
+}
+.wips-transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.wips-transcript-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.wips-transcript-head h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.wips-transcript-head h1 a:first-child {
+  color: #f2eeee;
+  text-decoration: none;
+}
+.wips-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.wips-tabs button {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  color: var(--muted);
+}
+.wips-tabs button.active {
+  background: var(--surface);
+  border-color: var(--line);
+  color: #f2eeee;
+}
+.wips-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.wips-turn-steps {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+}
+.wips-prompt {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.wips-prompt-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wips-prompt-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 12px;
+}
+.wips-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  color: #f2eeee;
+  font-weight: 600;
+  background: none;
+  border: none;
+}
+.wips-fold .muted {
+  font-weight: 400;
+  margin-left: 6px;
+}
+.wips-turn-items .fork-button {
+  display: none;
+}
 /* The hub's top bar also holds the session actions: its links turn into icons earlier. */
 @media (max-width: 1300px) {
   .shell .page-label {

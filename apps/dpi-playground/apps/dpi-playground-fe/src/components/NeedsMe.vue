@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // The reviews with open findings, one side of the queue: my own PRs or others'. The page owns the
-// delete (`useReviewActions`) and the refresh.
+// reset and done (`useReviewActions`) and the refresh.
 import { computed, onBeforeUnmount, ref } from "vue";
-import { RefreshCw, Trash2 } from "lucide-vue-next";
+import { RefreshCw } from "lucide-vue-next";
+import ReviewRowActions from "./ReviewRowActions.vue";
 import { SEVERITIES, type QueueItem } from "../wips/api";
 import { age } from "../wips/format";
 import { reviewRoute } from "../wips/links";
@@ -10,10 +11,10 @@ import { queueError, queueLoaded } from "../wips/queue";
 
 const props = defineProps<{
   items: QueueItem[];
-  deleting: Record<string, boolean>;
+  busy: Record<string, string | undefined>;
   refreshing: boolean;
 }>();
-defineEmits<{ refresh: []; remove: [item: QueueItem] }>();
+defineEmits<{ refresh: []; reset: [item: QueueItem]; done: [item: QueueItem] }>();
 
 const now = ref(Date.now());
 const ticker = setInterval(() => (now.value = Date.now()), 60_000);
@@ -51,14 +52,12 @@ const counted = computed(() =>
             >{{ c.n }} {{ c.s }}</span
           >
         </span>
-        <button
-          class="secondary danger"
-          :disabled="deleting[item.session]"
-          title="Archive the durable-pi session and remove the review and its workspace"
-          @click="$emit('remove', item)"
-        >
-          <Trash2 :size="15" />{{ deleting[item.session] ? "Deleting…" : "Delete" }}
-        </button>
+        <ReviewRowActions
+          :review="item"
+          :busy="busy"
+          @reset="$emit('reset', item)"
+          @done="$emit('done', item)"
+        />
       </li>
     </ul>
   </section>

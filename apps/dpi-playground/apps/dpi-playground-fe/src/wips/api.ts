@@ -18,6 +18,12 @@ export type SubmitMode = Schemas["SubmitMode"];
 export type EvalCase = Schemas["EvalCase"];
 export type CaseLabel = Schemas["CaseLabel"];
 export type LabelBody = Schemas["LabelBody"];
+export type ModelChoice = Schemas["ModelChoice"];
+export type Effort = NonNullable<ModelChoice["effort"]>;
+export type TurnView = Schemas["TurnView"];
+export type TokenUsage = Schemas["TokenUsage"];
+export type QuestionView = Schemas["QuestionView"];
+export type IgnoredPr = Schemas["IgnoredPr"];
 
 export const SEVERITIES = ["high", "medium", "low"] as const satisfies readonly Severity[];
 export const REJECT_REASONS = [
@@ -25,6 +31,15 @@ export const REJECT_REASONS = [
   "not_worth_it",
   "does_not_apply",
 ] as const satisfies readonly RejectReason[];
+/** dpi's thinking levels, lowest first; a review without one runs with the WIPS default. */
+export const EFFORTS = [
+  "off",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+] as const satisfies readonly Effort[];
 
 type Method = "get" | "post" | "put" | "delete";
 type Operation<P extends keyof paths, M extends Method> = NonNullable<paths[P][M]>;
@@ -108,10 +123,26 @@ export const wips = {
       params: { owner, name, number },
     });
   },
-  start: (pr: string) => call("post", "/peer-review/start", { body: { pr } }),
+  /** Empty provider and model and a null effort mean the WIPS defaults. */
+  start: (pr: string, choice: ModelChoice) =>
+    call("post", "/peer-review/start", { body: { pr, ...choice } }),
   reviews: () => call("get", "/peer-review/reviews"),
-  deleteReview: (session: string) =>
-    call("delete", "/peer-review/{session}", { params: { session } }),
+  /** Delete the review, then start it again at once with the given model and effort. */
+  reset: (session: string, choice: ModelChoice) =>
+    call("post", "/peer-review/{session}/reset", { params: { session }, body: choice }),
+  /** Archive the dpi session and remove the workspace; the findings and labels stay. */
+  done: (session: string) => call("post", "/peer-review/{session}/done", { params: { session } }),
+  /** The model and effort the session's next turn runs with. */
+  setModel: (session: string, choice: ModelChoice) =>
+    call("put", "/peer-review/{session}/model", { params: { session }, body: choice }),
+  ignore: (pr: string) => call("post", "/peer-review/ignore", { body: { pr } }),
+  ignored: () => call("get", "/peer-review/ignored"),
+  unignore: (repo: string, number: number) => {
+    const [owner, name] = repo.split("/", 2);
+    return call("delete", "/peer-review/ignored/{owner}/{name}/{number}", {
+      params: { owner, name, number },
+    });
+  },
   session: (session: string) => call("get", "/peer-review/{session}", { params: { session } }),
   refreshThreads: (session: string) =>
     call("post", "/peer-review/{session}/threads/refresh", { params: { session } }),
@@ -126,6 +157,15 @@ export const wips = {
     call("post", "/peer-review/{session}/verdict", { params: { session }, body }),
   submit: (session: string, body: Schemas["SubmitBody"]) =>
     call("post", "/peer-review/{session}/submit", { params: { session }, body }),
+  evalCandidate: (session: string, findingId: string, marked: boolean) =>
+    call("post", "/peer-review/{session}/findings/{finding_id}/eval-candidate", {
+      params: { session, finding_id: findingId },
+      body: { marked },
+    }),
+  useQuestion: (session: string, questionId: string) =>
+    call("post", "/peer-review/{session}/questions/{question_id}/use", {
+      params: { session, question_id: questionId },
+    }),
   cases: (query: Query<Operation<"/eval/cases", "get">>) => call("get", "/eval/cases", { query }),
   label: (caseId: string, body: LabelBody) =>
     call("put", "/eval/cases/{case_id}/label", { params: { case_id: caseId }, body }),

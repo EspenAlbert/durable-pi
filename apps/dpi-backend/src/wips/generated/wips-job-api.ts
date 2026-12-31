@@ -283,6 +283,54 @@ export interface components {
              */
             tail: string;
         };
+        /**
+         * TokenUsage
+         * @description Tokens and cost, summed over assistant messages. Tokens are always known; cost needs a price.
+         */
+        TokenUsage: {
+            /**
+             * Cache Read
+             * @default 0
+             */
+            cache_read: number;
+            /**
+             * Cache Write
+             * @default 0
+             */
+            cache_write: number;
+            /**
+             * Cost
+             * @description USD; None when the model has no price
+             */
+            cost?: number | null;
+            /**
+             * Input
+             * @default 0
+             */
+            input: number;
+            /**
+             * Output
+             * @default 0
+             */
+            output: number;
+            /**
+             * Total Tokens
+             * @default 0
+             */
+            total_tokens: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TurnModel
+         * @description The model a turn runs on: a dpi provider and its model id.
+         */
+        TurnModel: {
+            /** Model Id */
+            model_id: string;
+            /** Provider */
+            provider: string;
+        };
         /** TurnPlan */
         TurnPlan: {
             /**
@@ -295,12 +343,15 @@ export interface components {
              * @default []
              */
             files: components["schemas"]["FileSpec"][];
+            model?: components["schemas"]["TurnModel"] | null;
             /**
              * Prompt
              * @default
              */
             prompt: string;
             repo?: components["schemas"]["RepoPlan"] | null;
+            /** Thinking Level */
+            thinking_level?: ("off" | "minimal" | "low" | "medium" | "high" | "xhigh") | null;
             /**
              * Tool Policy
              * @default any
@@ -328,6 +379,7 @@ export interface components {
             hooks?: components["schemas"]["HooksResult"] | null;
             /** Inbound */
             inbound?: string | null;
+            model?: components["schemas"]["TurnModel"] | null;
             repo?: components["schemas"]["RepoResult"] | null;
             /**
              * Status
@@ -339,8 +391,11 @@ export interface components {
              * @default
              */
             summary: string;
+            /** Thinking Level */
+            thinking_level?: ("off" | "minimal" | "low" | "medium" | "high" | "xhigh") | null;
             /** Turn */
             turn: number;
+            usage?: components["schemas"]["TokenUsage"] | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -370,6 +425,8 @@ export type SchemaRepoPlan = components['schemas']['RepoPlan'];
 export type SchemaRepoResult = components['schemas']['RepoResult'];
 export type SchemaReportAck = components['schemas']['ReportAck'];
 export type SchemaSetupResult = components['schemas']['SetupResult'];
+export type SchemaTokenUsage = components['schemas']['TokenUsage'];
+export type SchemaTurnModel = components['schemas']['TurnModel'];
 export type SchemaTurnPlan = components['schemas']['TurnPlan'];
 export type SchemaTurnReport = components['schemas']['TurnReport'];
 export type SchemaValidationError = components['schemas']['ValidationError'];

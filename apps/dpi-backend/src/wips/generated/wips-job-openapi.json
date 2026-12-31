@@ -419,6 +419,70 @@
         "title": "SetupResult",
         "type": "object"
       },
+      "TokenUsage": {
+        "additionalProperties": true,
+        "description": "Tokens and cost, summed over assistant messages. Tokens are always known; cost needs a price.",
+        "properties": {
+          "cache_read": {
+            "default": 0,
+            "title": "Cache Read",
+            "type": "integer"
+          },
+          "cache_write": {
+            "default": 0,
+            "title": "Cache Write",
+            "type": "integer"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "USD; None when the model has no price",
+            "title": "Cost"
+          },
+          "input": {
+            "default": 0,
+            "title": "Input",
+            "type": "integer"
+          },
+          "output": {
+            "default": 0,
+            "title": "Output",
+            "type": "integer"
+          },
+          "total_tokens": {
+            "default": 0,
+            "title": "Total Tokens",
+            "type": "integer"
+          }
+        },
+        "title": "TokenUsage",
+        "type": "object"
+      },
+      "TurnModel": {
+        "description": "The model a turn runs on: a dpi provider and its model id.",
+        "properties": {
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "model_id"
+        ],
+        "title": "TurnModel",
+        "type": "object"
+      },
       "TurnPlan": {
         "properties": {
           "action": {
@@ -438,6 +502,16 @@
             "title": "Files",
             "type": "array"
           },
+          "model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TurnModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "prompt": {
             "default": "",
             "title": "Prompt",
@@ -452,6 +526,25 @@
                 "type": "null"
               }
             ]
+          },
+          "thinking_level": {
+            "anyOf": [
+              {
+                "enum": [
+                  "off",
+                  "minimal",
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thinking Level"
           },
           "tool_policy": {
             "default": "any",
@@ -543,6 +636,16 @@
             ],
             "title": "Inbound"
           },
+          "model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TurnModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "repo": {
             "anyOf": [
               {
@@ -570,9 +673,38 @@
             "title": "Summary",
             "type": "string"
           },
+          "thinking_level": {
+            "anyOf": [
+              {
+                "enum": [
+                  "off",
+                  "minimal",
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thinking Level"
+          },
           "turn": {
             "title": "Turn",
             "type": "integer"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TokenUsage"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [

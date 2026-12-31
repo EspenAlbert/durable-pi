@@ -122,7 +122,9 @@
           "set_severity",
           "add_finding",
           "verdict",
-          "submit"
+          "submit",
+          "eval_candidate",
+          "use_question"
         ],
         "title": "ActionKind",
         "type": "string"
@@ -511,6 +513,12 @@
             "title": "Diff Hunk",
             "type": "string"
           },
+          "eval_candidate": {
+            "default": false,
+            "description": "the comment carried the review page's eval candidate marker",
+            "title": "Eval Candidate",
+            "type": "boolean"
+          },
           "expected_assessments": {
             "anyOf": [
               {
@@ -756,6 +764,47 @@
         "title": "DeleteAck",
         "type": "object"
       },
+      "DoneAck": {
+        "description": "Done (or Ignore, or the merge/close sweep): the dpi session archived, the workspace removed.\n\nUnlike Delete, the findings and labels stay: the weekly proposal reads them.",
+        "properties": {
+          "dpi_sessions": {
+            "description": "the archived dpi session ids",
+            "items": {
+              "type": "string"
+            },
+            "title": "Dpi Sessions",
+            "type": "array"
+          },
+          "reason": {
+            "description": "done, merged, closed, or ignored",
+            "title": "Reason",
+            "type": "string"
+          },
+          "session": {
+            "title": "Session",
+            "type": "string"
+          },
+          "status": {
+            "description": "done, or already when the review had left before",
+            "title": "Status",
+            "type": "string"
+          },
+          "workspace": {
+            "description": "the removed workspace folder; empty when there was none",
+            "title": "Workspace",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "session",
+          "reason",
+          "dpi_sessions",
+          "workspace"
+        ],
+        "title": "DoneAck",
+        "type": "object"
+      },
       "ErrorBody": {
         "description": "Every error a WIPS route returns (D23: always a JSON object).",
         "properties": {
@@ -802,9 +851,41 @@
             "title": "Clone Url",
             "type": "string"
           },
+          "effort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "off",
+                  "minimal",
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the thinking level; None is the settings one",
+            "title": "Effort"
+          },
           "head_sha": {
             "description": "the head the review covers",
             "title": "Head Sha",
+            "type": "string"
+          },
+          "model": {
+            "default": "",
+            "description": "the model id; empty is the settings model",
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "default": "",
+            "description": "the dpi provider; empty is the settings provider",
+            "title": "Provider",
             "type": "string"
           },
           "repo": {
@@ -825,6 +906,52 @@
           "title"
         ],
         "title": "EvalBody",
+        "type": "object"
+      },
+      "EvalCandidateAck": {
+        "description": "The eval-candidate result: the finding's marker state after the call.",
+        "properties": {
+          "eval_candidate": {
+            "title": "Eval Candidate",
+            "type": "boolean"
+          },
+          "finding_id": {
+            "title": "Finding Id",
+            "type": "string"
+          },
+          "label_id": {
+            "description": "the label this call wrote; empty when unchanged",
+            "title": "Label Id",
+            "type": "string"
+          },
+          "status": {
+            "description": "done, or unchanged when the comment already was in that state",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "finding_id",
+          "eval_candidate",
+          "label_id"
+        ],
+        "title": "EvalCandidateAck",
+        "type": "object"
+      },
+      "EvalCandidateBody": {
+        "description": "Mark or unmark a posted finding's GitHub comment as an eval candidate.",
+        "properties": {
+          "marked": {
+            "description": "true appends the hidden EVAL_CANDIDATE marker, false removes it",
+            "title": "Marked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "marked"
+        ],
+        "title": "EvalCandidateBody",
         "type": "object"
       },
       "EvalCase": {
@@ -871,6 +998,11 @@
             "default": "",
             "title": "Diff Hunk",
             "type": "string"
+          },
+          "eval_candidate": {
+            "default": false,
+            "title": "Eval Candidate",
+            "type": "boolean"
           },
           "expected_assessments": {
             "items": {
@@ -1048,6 +1180,26 @@
             "title": "Unmatched Findings",
             "type": "object"
           },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TokenUsage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "usage_before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TokenUsage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "wall_time": {
             "anyOf": [
               {
@@ -1151,6 +1303,14 @@
             "title": "Mode",
             "type": "string"
           },
+          "questions": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Questions",
+            "type": "array"
+          },
           "session": {
             "default": "",
             "title": "Session",
@@ -1166,13 +1326,26 @@
             "title": "Summary",
             "type": "string"
           },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TokenUsage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "versions": {
             "$ref": "#/components/schemas/ReviewVersions",
             "default": {
               "assessments": {},
               "classifier_hash": "",
+              "effort": "",
               "lenses": {},
-              "prompt_hash": ""
+              "model": "",
+              "prompt_hash": "",
+              "provider": ""
             }
           }
         },
@@ -1333,9 +1506,25 @@
             "description": "why a dropped finding never reached the queue",
             "title": "Drop Reason"
           },
+          "effective_severity": {
+            "description": "my severity when set, else the classifier's",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Effective Severity",
+            "type": "string"
+          },
           "end_line": {
             "title": "End Line",
             "type": "integer"
+          },
+          "eval_candidate": {
+            "default": false,
+            "description": "the posted comment carries the EVAL_CANDIDATE marker",
+            "title": "Eval Candidate",
+            "type": "boolean"
           },
           "finding_id": {
             "title": "Finding Id",
@@ -1349,6 +1538,23 @@
             "title": "Message",
             "type": "string"
           },
+          "my_severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "my severity, set by set_severity; None before",
+            "title": "My Severity"
+          },
           "path": {
             "title": "Path",
             "type": "string"
@@ -1359,6 +1565,7 @@
             "type": "boolean"
           },
           "severity": {
+            "description": "the classifier's severity; the page sorts by it, so cards never jump",
             "enum": [
               "high",
               "medium",
@@ -1404,6 +1611,7 @@
           "end_line",
           "message",
           "severity",
+          "effective_severity",
           "status",
           "pre_existing",
           "comment_id",
@@ -1469,6 +1677,109 @@
         "title": "HooksResult",
         "type": "object"
       },
+      "IgnoreAck": {
+        "properties": {
+          "done": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DoneAck"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "set when an existing review was closed as ignored"
+          },
+          "pr": {
+            "title": "Pr",
+            "type": "string"
+          },
+          "session": {
+            "description": "the PR's session id",
+            "title": "Session",
+            "type": "string"
+          },
+          "status": {
+            "description": "ignored",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "pr",
+          "session"
+        ],
+        "title": "IgnoreAck",
+        "type": "object"
+      },
+      "IgnoreBody": {
+        "properties": {
+          "pr": {
+            "description": "`owner/repo#N`",
+            "title": "Pr",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pr"
+        ],
+        "title": "IgnoreBody",
+        "type": "object"
+      },
+      "IgnoredList": {
+        "properties": {
+          "ignored": {
+            "description": "the ignored PRs, by `owner/repo#N`",
+            "items": {
+              "$ref": "#/components/schemas/IgnoredPr"
+            },
+            "title": "Ignored",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ignored"
+        ],
+        "title": "IgnoredList",
+        "type": "object"
+      },
+      "IgnoredPr": {
+        "description": "`peer_review.ignored`: a PR the hub's Ignore hid; a poll neither lists nor starts it.",
+        "properties": {
+          "_id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "pr_number": {
+            "title": "Pr Number",
+            "type": "integer"
+          },
+          "repo": {
+            "title": "Repo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "_id",
+          "repo",
+          "pr_number"
+        ],
+        "title": "IgnoredPr",
+        "type": "object"
+      },
       "InputResult": {
         "additionalProperties": true,
         "description": "One review input the run scored, with the assessments its eval route computed.",
@@ -1502,6 +1813,16 @@
           "repo": {
             "title": "Repo",
             "type": "string"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TokenUsage"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "wall_seconds": {
             "anyOf": [
@@ -1600,6 +1921,114 @@
         "title": "LabelBody",
         "type": "object"
       },
+      "LabeledFinding": {
+        "additionalProperties": true,
+        "description": "The finding a label acted on, as the reviewer wrote it; gone when its session was deleted.",
+        "properties": {
+          "end_line": {
+            "default": 0,
+            "title": "End Line",
+            "type": "integer"
+          },
+          "lens": {
+            "default": "",
+            "title": "Lens",
+            "type": "string"
+          },
+          "message": {
+            "default": "",
+            "description": "the reviewer's text, before any edit",
+            "title": "Message",
+            "type": "string"
+          },
+          "my_severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "my severity, when I set one",
+            "title": "My Severity"
+          },
+          "path": {
+            "default": "",
+            "title": "Path",
+            "type": "string"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the classifier's severity",
+            "title": "Severity"
+          },
+          "start_line": {
+            "default": 0,
+            "title": "Start Line",
+            "type": "integer"
+          }
+        },
+        "title": "LabeledFinding",
+        "type": "object"
+      },
+      "ModelChoice": {
+        "additionalProperties": true,
+        "description": "The model and effort a review runs with; empty fields fall back to the settings defaults.",
+        "properties": {
+          "effort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "off",
+                  "minimal",
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the thinking level; None is the settings one",
+            "title": "Effort"
+          },
+          "model": {
+            "default": "",
+            "description": "the model id; empty is the settings model",
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "default": "",
+            "description": "the dpi provider; empty is the settings provider",
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "title": "ModelChoice",
+        "type": "object"
+      },
       "MyPrList": {
         "properties": {
           "prs": {
@@ -1628,6 +2057,12 @@
         "properties": {
           "author": {
             "title": "Author",
+            "type": "string"
+          },
+          "closed_reason": {
+            "default": "",
+            "description": "done, merged, closed, or ignored once the review left",
+            "title": "Closed Reason",
             "type": "string"
           },
           "draft": {
@@ -1770,6 +2205,61 @@
           "timeout_s"
         ],
         "title": "PlannedSetup",
+        "type": "object"
+      },
+      "QuestionAck": {
+        "description": "The use of one clarifying question, stored as a label; a replay answers it again.",
+        "properties": {
+          "label_id": {
+            "title": "Label Id",
+            "type": "string"
+          },
+          "question_id": {
+            "title": "Question Id",
+            "type": "string"
+          },
+          "status": {
+            "description": "done, or replayed when the question was already used",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "question_id",
+          "label_id"
+        ],
+        "title": "QuestionAck",
+        "type": "object"
+      },
+      "QuestionView": {
+        "description": "One clarifying question of the last review turn: something to ask the author, not a defect.",
+        "properties": {
+          "question_id": {
+            "title": "Question Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "turn": {
+            "title": "Turn",
+            "type": "integer"
+          },
+          "used": {
+            "description": "the question already went into a verdict message",
+            "title": "Used",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "question_id",
+          "turn",
+          "text",
+          "used"
+        ],
+        "title": "QuestionView",
         "type": "object"
       },
       "QueueItem": {
@@ -2167,6 +2657,227 @@
         "title": "RequestAssessment",
         "type": "object"
       },
+      "ResetAck": {
+        "description": "What Reset did: the delete, then the new start with the picked model and effort.",
+        "properties": {
+          "deleted": {
+            "$ref": "#/components/schemas/DeleteAck"
+          },
+          "started": {
+            "$ref": "#/components/schemas/StartAck"
+          },
+          "status": {
+            "description": "reset",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "deleted",
+          "started"
+        ],
+        "title": "ResetAck",
+        "type": "object"
+      },
+      "ResetBody": {
+        "description": "The hub's Reset: delete the review, then start it again with this model and effort.",
+        "properties": {
+          "effort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "off",
+                  "minimal",
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the thinking level; None is the settings one",
+            "title": "Effort"
+          },
+          "model": {
+            "default": "",
+            "description": "the model id; empty is the settings model",
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "default": "",
+            "description": "the dpi provider; empty is the settings provider",
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "title": "ResetBody",
+        "type": "object"
+      },
+      "ReviewLabelList": {
+        "description": "`GET /eval/review-labels?since=ISO`: every label created after `since`, oldest first.",
+        "properties": {
+          "labels": {
+            "description": "the labels, deleted reviews' archived labels included",
+            "items": {
+              "$ref": "#/components/schemas/ReviewLabelView"
+            },
+            "title": "Labels",
+            "type": "array"
+          }
+        },
+        "required": [
+          "labels"
+        ],
+        "title": "ReviewLabelList",
+        "type": "object"
+      },
+      "ReviewLabelView": {
+        "additionalProperties": true,
+        "description": "One review-page action: a stored `peer_review.labels` document with its finding.",
+        "properties": {
+          "action": {
+            "description": "post, edit_and_post, reject, set_severity, add_finding, verdict, ...",
+            "title": "Action",
+            "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "final_message": {
+            "default": "",
+            "description": "the text the action posted or recorded (the after text)",
+            "title": "Final Message",
+            "type": "string"
+          },
+          "finding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LabeledFinding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finding_id": {
+            "default": "",
+            "title": "Finding Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "marked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "an eval_candidate label: marked (true) or unmarked",
+            "title": "Marked"
+          },
+          "pr": {
+            "description": "owner/repo#N",
+            "title": "Pr",
+            "type": "string"
+          },
+          "question": {
+            "default": "",
+            "description": "the clarifying question a use_question label took",
+            "title": "Question",
+            "type": "string"
+          },
+          "reject_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reject Reason"
+          },
+          "session": {
+            "description": "the session id; `{session}@deleted-{time}` for a deleted review",
+            "title": "Session",
+            "type": "string"
+          },
+          "severity_after": {
+            "anyOf": [
+              {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity After"
+          },
+          "severity_before": {
+            "anyOf": [
+              {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity Before"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
+          },
+          "versions": {
+            "$ref": "#/components/schemas/ReviewVersions"
+          }
+        },
+        "required": [
+          "id",
+          "session",
+          "pr",
+          "action"
+        ],
+        "title": "ReviewLabelView",
+        "type": "object"
+      },
       "ReviewList": {
         "properties": {
           "reviews": {
@@ -2250,6 +2961,12 @@
             "title": "Auto Start Ok",
             "type": "boolean"
           },
+          "closed_reason": {
+            "default": "",
+            "description": "done, merged, closed, or ignored once the review left",
+            "title": "Closed Reason",
+            "type": "string"
+          },
           "has_session": {
             "description": "a peer-review session exists for the PR",
             "title": "Has Session",
@@ -2302,6 +3019,24 @@
         "properties": {
           "author": {
             "title": "Author",
+            "type": "string"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "closed_reason": {
+            "default": "",
+            "description": "done, merged, closed, or ignored once the review left",
+            "title": "Closed Reason",
             "type": "string"
           },
           "dpi_session_id": {
@@ -2373,6 +3108,11 @@
             "title": "Classifier Hash",
             "type": "string"
           },
+          "effort": {
+            "default": "",
+            "title": "Effort",
+            "type": "string"
+          },
           "lenses": {
             "additionalProperties": {
               "type": "string"
@@ -2380,9 +3120,19 @@
             "title": "Lenses",
             "type": "object"
           },
+          "model": {
+            "default": "",
+            "title": "Model",
+            "type": "string"
+          },
           "prompt_hash": {
             "default": "",
             "title": "Prompt Hash",
+            "type": "string"
+          },
+          "provider": {
+            "default": "",
+            "title": "Provider",
             "type": "string"
           }
         },
@@ -2498,6 +3248,24 @@
             "title": "Author",
             "type": "string"
           },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "closed_reason": {
+            "default": "",
+            "description": "done, merged, closed, or ignored once the review left",
+            "title": "Closed Reason",
+            "type": "string"
+          },
           "code_facts": {
             "anyOf": [
               {
@@ -2538,6 +3306,10 @@
             "title": "Last Reviewed Sha",
             "type": "string"
           },
+          "model": {
+            "$ref": "#/components/schemas/ModelChoice",
+            "description": "the provider, model, and effort the next turn runs with (the session's pick, else the defaults)"
+          },
           "pr": {
             "description": "`owner/repo#N`",
             "title": "Pr",
@@ -2550,6 +3322,14 @@
           "proposed_verdict": {
             "$ref": "#/components/schemas/Verdict",
             "description": "computed over the open and posted, non-rejected, non-dropped findings"
+          },
+          "questions": {
+            "description": "the last review turn's clarifying questions, at most three",
+            "items": {
+              "$ref": "#/components/schemas/QuestionView"
+            },
+            "title": "Questions",
+            "type": "array"
           },
           "repo": {
             "title": "Repo",
@@ -2696,9 +3476,41 @@
       },
       "StartBody": {
         "properties": {
+          "effort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "off",
+                  "minimal",
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the thinking level; None is the settings one",
+            "title": "Effort"
+          },
+          "model": {
+            "default": "",
+            "description": "the model id; empty is the settings model",
+            "title": "Model",
+            "type": "string"
+          },
           "pr": {
             "description": "`owner/repo#N`",
             "title": "Pr",
+            "type": "string"
+          },
+          "provider": {
+            "default": "",
+            "description": "the dpi provider; empty is the settings provider",
+            "title": "Provider",
             "type": "string"
           }
         },
@@ -2898,6 +3710,51 @@
         "title": "ThreadInfo",
         "type": "object"
       },
+      "TokenUsage": {
+        "additionalProperties": true,
+        "description": "Tokens and cost, summed over assistant messages. Tokens are always known; cost needs a price.",
+        "properties": {
+          "cache_read": {
+            "default": 0,
+            "title": "Cache Read",
+            "type": "integer"
+          },
+          "cache_write": {
+            "default": 0,
+            "title": "Cache Write",
+            "type": "integer"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "USD; None when the model has no price",
+            "title": "Cost"
+          },
+          "input": {
+            "default": 0,
+            "title": "Input",
+            "type": "integer"
+          },
+          "output": {
+            "default": 0,
+            "title": "Output",
+            "type": "integer"
+          },
+          "total_tokens": {
+            "default": 0,
+            "title": "Total Tokens",
+            "type": "integer"
+          }
+        },
+        "title": "TokenUsage",
+        "type": "object"
+      },
       "TranscriptLink": {
         "description": "Where the session's review turns ran: the dpi session and the job task, in agent `main`.\n\nEvery turn of the job runs in that one conversation; the hub resolves the device from its\nnetwork tree by the session id. A recreated session (same name, new id) holds none of them.",
         "properties": {
@@ -2943,6 +3800,25 @@
         "title": "TranscriptLink",
         "type": "object"
       },
+      "TurnModel": {
+        "description": "The model a turn runs on: a dpi provider and its model id.",
+        "properties": {
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "model_id"
+        ],
+        "title": "TurnModel",
+        "type": "object"
+      },
       "TurnPlan": {
         "properties": {
           "action": {
@@ -2962,6 +3838,16 @@
             "title": "Files",
             "type": "array"
           },
+          "model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TurnModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "prompt": {
             "default": "",
             "title": "Prompt",
@@ -2976,6 +3862,25 @@
                 "type": "null"
               }
             ]
+          },
+          "thinking_level": {
+            "anyOf": [
+              {
+                "enum": [
+                  "off",
+                  "minimal",
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thinking Level"
           },
           "tool_policy": {
             "default": "any",
@@ -3067,6 +3972,16 @@
             ],
             "title": "Inbound"
           },
+          "model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TurnModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "repo": {
             "anyOf": [
               {
@@ -3094,9 +4009,38 @@
             "title": "Summary",
             "type": "string"
           },
+          "thinking_level": {
+            "anyOf": [
+              {
+                "enum": [
+                  "off",
+                  "minimal",
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thinking Level"
+          },
           "turn": {
             "title": "Turn",
             "type": "integer"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TokenUsage"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -3121,6 +4065,24 @@
             ],
             "title": "Created At"
           },
+          "effort": {
+            "default": "",
+            "description": "the thinking level the turn ran with; empty before its report",
+            "title": "Effort",
+            "type": "string"
+          },
+          "model": {
+            "default": "",
+            "description": "the model the turn ran on; empty before its report",
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "default": "",
+            "description": "the dpi provider the turn ran on; empty before its report",
+            "title": "Provider",
+            "type": "string"
+          },
           "reason": {
             "description": "why the turn ran: review_requested, new_push, reviewer_note, ...",
             "title": "Reason",
@@ -3141,6 +4103,17 @@
           "turn": {
             "title": "Turn",
             "type": "integer"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TokenUsage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the turn's tokens and cost; None before its report"
           }
         },
         "required": [
@@ -3149,6 +4122,25 @@
           "report_status"
         ],
         "title": "TurnView",
+        "type": "object"
+      },
+      "UnignoreAck": {
+        "properties": {
+          "pr": {
+            "title": "Pr",
+            "type": "string"
+          },
+          "status": {
+            "description": "unignored, or not_ignored when the PR was not ignored",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "pr"
+        ],
+        "title": "UnignoreAck",
         "type": "object"
       },
       "ValidationError": {
@@ -3403,6 +4395,22 @@
               ],
               "title": "Pr Level"
             }
+          },
+          {
+            "in": "query",
+            "name": "eval_candidate",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Eval Candidate"
+            }
           }
         ],
         "responses": {
@@ -3639,6 +4647,49 @@
         ]
       }
     },
+    "/eval/review-labels": {
+      "get": {
+        "operationId": "list_review_labels",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "since",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "Since",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewLabelList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Labels",
+        "tags": [
+          "eval"
+        ]
+      }
+    },
     "/eval/runs": {
       "post": {
         "operationId": "post_eval_run",
@@ -3821,6 +4872,128 @@
           }
         },
         "summary": "Eval Run",
+        "tags": [
+          "peer_review"
+        ]
+      }
+    },
+    "/peer-review/ignore": {
+      "post": {
+        "operationId": "ignore_peer_review_pr",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IgnoreBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IgnoreAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ignore Route",
+        "tags": [
+          "peer_review"
+        ]
+      }
+    },
+    "/peer-review/ignored": {
+      "get": {
+        "operationId": "list_ignored_peer_review_prs",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IgnoredList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ignored Route",
+        "tags": [
+          "peer_review"
+        ]
+      }
+    },
+    "/peer-review/ignored/{owner}/{name}/{number}": {
+      "delete": {
+        "operationId": "unignore_peer_review_pr",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "title": "Owner",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "title": "Number",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnignoreAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unignore Route",
         "tags": [
           "peer_review"
         ]
@@ -4155,6 +5328,48 @@
         ]
       }
     },
+    "/peer-review/{session}/done": {
+      "post": {
+        "operationId": "done_peer_review",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session",
+            "required": true,
+            "schema": {
+              "title": "Session",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DoneAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Done Route",
+        "tags": [
+          "peer_review"
+        ]
+      }
+    },
     "/peer-review/{session}/findings": {
       "post": {
         "operationId": "add_peer_review_finding",
@@ -4263,6 +5478,222 @@
           }
         },
         "summary": "Act",
+        "tags": [
+          "peer_review"
+        ]
+      }
+    },
+    "/peer-review/{session}/findings/{finding_id}/eval-candidate": {
+      "post": {
+        "operationId": "mark_peer_review_eval_candidate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session",
+            "required": true,
+            "schema": {
+              "title": "Session",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "finding_id",
+            "required": true,
+            "schema": {
+              "title": "Finding Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalCandidateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalCandidateAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Eval Candidate",
+        "tags": [
+          "peer_review"
+        ]
+      }
+    },
+    "/peer-review/{session}/model": {
+      "put": {
+        "operationId": "set_peer_review_model",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session",
+            "required": true,
+            "schema": {
+              "title": "Session",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelChoice"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Model Route",
+        "tags": [
+          "peer_review"
+        ]
+      }
+    },
+    "/peer-review/{session}/questions/{question_id}/use": {
+      "post": {
+        "operationId": "use_peer_review_question",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session",
+            "required": true,
+            "schema": {
+              "title": "Session",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "question_id",
+            "required": true,
+            "schema": {
+              "title": "Question Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Use Question",
+        "tags": [
+          "peer_review"
+        ]
+      }
+    },
+    "/peer-review/{session}/reset": {
+      "post": {
+        "operationId": "reset_peer_review",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session",
+            "required": true,
+            "schema": {
+              "title": "Session",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reset Route",
         "tags": [
           "peer_review"
         ]
