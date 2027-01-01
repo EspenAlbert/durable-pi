@@ -554,11 +554,6 @@
   flex-direction: column;
   gap: 14px;
 }
-.wips-turn-steps {
-  margin: 0;
-  padding-left: 18px;
-  font-size: 14px;
-}
 .wips-prompt {
   background: var(--surface);
   border: 1px solid var(--line);

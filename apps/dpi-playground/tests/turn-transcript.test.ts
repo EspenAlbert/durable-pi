@@ -37,16 +37,20 @@ test("each turn starts at its first step line and takes its first user message a
   assert.deepEqual(
     turns.map((t) => [t.turn, t.prompt, t.items.length]),
     [
-      [1, "review prompt 1", 2],
-      [2, undefined, 0],
-      [3, "follow-up prompt", 1],
+      [1, "review prompt 1", 5],
+      [2, undefined, 2],
+      [3, "follow-up prompt", 3],
     ],
   );
-  assert.deepEqual(turns[1].steps, [
-    "Turn 2: waiting for WIPS to reserve the turn.",
-    "Turn 2: the plan says skip.",
-  ]);
-  assert.equal(turns[0].steps.at(-1), "Turn 1: reported to WIPS: answered.");
+  // The prompt stays in the trace, so the page can fold it where it was submitted.
+  assert.equal(turns[0].promptIndex, 2);
+  assert.equal(turns[0].items[turns[0].promptIndex!].kind, "user");
+  assert.equal(turns[1].promptIndex, undefined);
+  // A turn's steps are the trace's event lines, in order.
+  assert.deepEqual(
+    turns[1].items.map((i) => i.text),
+    ["Turn 2: waiting for WIPS to reserve the turn.", "Turn 2: the plan says skip."],
+  );
 });
 
 test("a prompt splits on its known sections; a lens's own headings stay inside Lenses", () => {

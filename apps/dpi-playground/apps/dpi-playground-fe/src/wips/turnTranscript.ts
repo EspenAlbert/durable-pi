@@ -8,9 +8,9 @@ export interface TurnSegment {
   turn: number;
   /** The prompt the job submitted for the turn; undefined for a skipped or stopped turn. */
   prompt?: string;
-  /** The workflow's step lines for the turn (`Turn N: …`), in order. */
-  steps: string[];
-  /** Every item after the prompt: assistant text, tool calls and results, later step lines. */
+  /** Where the prompt sits in `items`, so the page can fold it in place. */
+  promptIndex?: number;
+  /** Every item of the turn, oldest first: the workflow's step lines, the agent's answers, its tool calls. */
   items: TranscriptItem[];
 }
 
@@ -33,7 +33,8 @@ const stepTurn = (item: TranscriptItem): number | undefined => {
 /**
  * Split the conversation into turns. A turn starts at its first step line (`Turn N: waiting for
  * WIPS to reserve the turn.`) and ends where a step line of another turn starts. The turn's
- * prompt is its first user message. Items before the first step line belong to no turn.
+ * prompt is its first user message, which the page shows folded above the turn's trace, so it is
+ * left out of the trace itself. Items before the first step line belong to no turn.
  */
 export function splitTurns(items: readonly TranscriptItem[]): TurnSegment[] {
   const turns: TurnSegment[] = [];
@@ -43,17 +44,16 @@ export function splitTurns(items: readonly TranscriptItem[]): TurnSegment[] {
     if (turn !== undefined && turn !== current?.turn) {
       current = turns.find((t) => t.turn === turn);
       if (!current) {
-        current = { turn, steps: [], items: [] };
+        current = { turn, items: [] };
         turns.push(current);
       }
     }
     if (!current) continue;
-    if (turn !== undefined && item.kind === "event") current.steps.push(item.text);
     if (item.kind === "user" && current.prompt === undefined) {
       current.prompt = item.text;
-      continue;
+      current.promptIndex = current.items.length;
     }
-    if (current.prompt !== undefined) current.items.push(item);
+    current.items.push(item);
   }
   return turns.sort((a, b) => a.turn - b.turn);
 }

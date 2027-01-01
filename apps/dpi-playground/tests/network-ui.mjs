@@ -163,10 +163,9 @@ try {
   await send("hello there");
   await expect(chat().locator(".markdown").filter({ hasText: "Echo: hello there" })).toBeVisible();
   await send("!echo TOOL_OK");
-  await expect(chat().locator(".tool-call").filter({ hasText: "bash" }).last()).toContainText(
-    "Done",
-    { timeout: 15000 },
-  );
+  await expect(chat().locator(".call-row.done").filter({ hasText: "bash" }).last()).toBeVisible({
+    timeout: 15000,
+  });
   await expect(chat().getByText("Tool finished: TOOL_OK")).toBeVisible();
   pass("streamed turns: text reply and a bash tool round");
 

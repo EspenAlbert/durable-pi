@@ -46,5 +46,6 @@ export async function conversationEntries(target: ConversationTarget): Promise<W
     entries.push(...page.items);
     cursor = page.next;
   } while (cursor);
-  return entries;
+  // The device scans entries newest first; the transcript reads them in order.
+  return entries.sort((a, b) => a.id - b.id);
 }

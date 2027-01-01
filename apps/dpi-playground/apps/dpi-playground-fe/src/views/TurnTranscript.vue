@@ -141,52 +141,52 @@ const sectionLines = (body: string) => body.split("\n").length;
             · {{ usageLabel(turnInfo(selected)!.usage!) }}</template
           >
         </p>
-        <ul v-if="segment?.steps.length" class="wips-turn-steps muted">
-          <li v-for="(text, i) in segment.steps" :key="i">{{ text }}</li>
-        </ul>
         <p v-if="!segment" class="muted">
           The conversation holds no entries for turn {{ selected }}.
         </p>
         <p v-else-if="!segment.prompt" class="muted">Turn {{ selected }} ran no prompt.</p>
 
-        <div v-if="segment?.prompt" class="wips-prompt">
-          <div class="wips-prompt-head">
-            <button class="wips-fold" @click="promptOpen[selected] = !promptOpen[selected]">
-              <ChevronDown v-if="promptOpen[selected]" :size="16" /><ChevronRight
-                v-else
-                :size="16"
-              />Prompt
-              <span class="muted"
-                >{{ sections.length }} sections · {{ segment.prompt.length }} chars</span
-              >
-            </button>
-            <template v-if="promptOpen[selected]">
-              <button class="secondary" @click="setAllSections(selected, true)">expand all</button>
-              <button class="secondary" @click="setAllSections(selected, false)">
-                collapse all
-              </button>
-            </template>
-          </div>
-          <div v-if="promptOpen[selected]" class="wips-prompt-sections">
-            <div v-for="(section, index) in sections" :key="index" class="wips-prompt-section">
-              <button class="wips-fold" @click="toggleSection(selected, index)">
-                <ChevronDown
-                  v-if="sectionOpen[sectionKey(selected, index)]"
-                  :size="15"
-                /><ChevronRight v-else :size="15" />{{ section.title || "Intro" }}
-                <span class="muted">{{ sectionLines(section.body) }} lines</span>
-              </button>
-              <div
-                v-if="sectionOpen[sectionKey(selected, index)]"
-                class="wips-summary"
-                v-html="markdown(section.body)"
-              />
+        <div v-if="segment" class="wips-turn-items">
+          <template v-for="(item, index) in segment.items" :key="item.id">
+            <div v-if="index === segment.promptIndex" class="wips-prompt">
+              <div class="wips-prompt-head">
+                <button class="wips-fold" @click="promptOpen[selected] = !promptOpen[selected]">
+                  <ChevronDown v-if="promptOpen[selected]" :size="16" /><ChevronRight
+                    v-else
+                    :size="16"
+                  />Prompt
+                  <span class="muted"
+                    >{{ sections.length }} sections · {{ segment.prompt?.length }} chars</span
+                  >
+                </button>
+                <template v-if="promptOpen[selected]">
+                  <button class="secondary" @click="setAllSections(selected, true)">
+                    expand all
+                  </button>
+                  <button class="secondary" @click="setAllSections(selected, false)">
+                    collapse all
+                  </button>
+                </template>
+              </div>
+              <div v-if="promptOpen[selected]" class="wips-prompt-sections">
+                <div v-for="(section, i) in sections" :key="i" class="wips-prompt-section">
+                  <button class="wips-fold" @click="toggleSection(selected, i)">
+                    <ChevronDown
+                      v-if="sectionOpen[sectionKey(selected, i)]"
+                      :size="15"
+                    /><ChevronRight v-else :size="15" />{{ section.title || "Intro" }}
+                    <span class="muted">{{ sectionLines(section.body) }} lines</span>
+                  </button>
+                  <div
+                    v-if="sectionOpen[sectionKey(selected, i)]"
+                    class="wips-summary"
+                    v-html="markdown(section.body)"
+                  />
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
-
-        <div v-if="segment?.prompt" class="wips-turn-items">
-          <TranscriptItem v-for="item in segment.items" :key="item.id" :item="item" />
+            <TranscriptItem v-else :item="item" />
+          </template>
           <p v-if="!segment.items.length" class="muted">Nothing after the prompt yet.</p>
         </div>
       </section>
